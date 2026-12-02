@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,19 +76,19 @@ private fun RecentContent(
                     horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S)
                 ) {
                     item {
-                        FilterChip(
+                        KindFilterChip(
                             selected = selectedKind == null,
                             onClick = { onEvent(RecentEvent.Filter(null)) },
-                            label = { Text(stringResource(R.string.recent_filter_all)) }
+                            label = stringResource(R.string.recent_filter_all)
                         )
                     }
                     items(recent.kinds) { kind ->
-                        FilterChip(
+                        KindFilterChip(
                             selected = selectedKind == kind,
                             onClick = {
                                 onEvent(RecentEvent.Filter(if (selectedKind == kind) null else kind))
                             },
-                            label = { Text(stringResource(kind.labelRes)) }
+                            label = stringResource(kind.labelRes)
                         )
                     }
                 }

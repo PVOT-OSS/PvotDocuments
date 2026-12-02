@@ -10,15 +10,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import com.prauga.pvot.designsystem.components.PvotScreenScaffold
@@ -26,6 +22,7 @@ import com.prauga.pvot.designsystem.components.PvotSnackbarHost
 import com.prauga.pvot.designsystem.navigation.PvotNavBar
 import com.prauga.pvot.designsystem.navigation.PvotTabItem
 import com.prauga.pvot.designsystem.navigation.PvotTopBar
+import com.prauga.pvot.designsystem.navigation.rememberPvotCompactNavState
 import com.prauga.pvot.designsystem.navigation.rememberPvotTopBarCompact
 import kotlinx.coroutines.launch
 import org.prauga.documents.R
@@ -33,41 +30,33 @@ import org.prauga.documents.manage.ManageScreen
 import org.prauga.documents.recent.RecentScreen
 import org.prauga.documents.settings.SettingsScreen
 
-/** Pixels of scroll in one event before the nav bar reacts, so a jitter doesn't flip it. */
-private const val ScrollThreshold = 4f
-
 private val Tabs = listOf(
     PvotTabItem(
         iconRes = R.drawable.ic_recent,
         labelRes = R.string.tab_recent,
-        contentDescriptionRes = R.string.cd_recent
+        contentDescriptionRes = R.string.cd_recent,
+        expandedIconRes = R.drawable.ic_recent_fill
     ),
     PvotTabItem(
         iconRes = R.drawable.ic_folder,
         labelRes = R.string.tab_manage,
-        contentDescriptionRes = R.string.cd_manage
+        contentDescriptionRes = R.string.cd_manage,
+        expandedIconRes = R.drawable.ic_folder_fill
     ),
     PvotTabItem(
         iconRes = R.drawable.ic_settings,
         labelRes = R.string.tab_settings,
-        contentDescriptionRes = R.string.cd_settings
+        contentDescriptionRes = R.string.cd_settings,
+        expandedIconRes = R.drawable.ic_settings_fill
     )
 )
 
 @Composable
 fun AppShell() {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var navCompact by rememberSaveable { mutableStateOf(false) }
-    // Swiping up through a list shrinks the nav bar out of the way; swiping back down restores it.
-    val scrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -ScrollThreshold) navCompact = true
-                else if (available.y > ScrollThreshold) navCompact = false
-                return Offset.Zero
-            }
-        }
-    }
+    // The bar eases compact after a short scroll toward the end, and back after a short scroll
+    // up, at the top of a list, or on a new tab.
+    val compactNav = rememberPvotCompactNavState(resetKey = selectedTab)
     // One scroll state per tab, so switching tabs keeps each list where it was.
     val listStates = Tabs.map { rememberLazyListState() }
     val listState = listStates[selectedTab]
@@ -89,19 +78,16 @@ fun AppShell() {
         bottomBar = {
             PvotNavBar(
                 selectedTab = selectedTab,
-                onTabClick = {
-                    selectedTab = it
-                    navCompact = false
-                },
+                onTabClick = { selectedTab = it },
                 tabs = Tabs,
-                compact = navCompact
+                compact = compactNav.compact
             )
         },
         snackbarHost = { PvotSnackbarHost(snackbarHostState) }
     ) { padding ->
         val screenModifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollConnection)
+            .nestedScroll(compactNav.connection)
         val topPadding = padding.calculateTopPadding()
 
         when (selectedTab) {

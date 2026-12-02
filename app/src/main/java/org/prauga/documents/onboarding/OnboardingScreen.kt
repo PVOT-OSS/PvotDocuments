@@ -7,8 +7,8 @@ package org.prauga.documents.onboarding
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prauga.pvot.designsystem.components.PvotCard
+import com.prauga.pvot.designsystem.components.background.PvotGlowBackground
 import com.prauga.pvot.designsystem.components.button.PvotButton
 import com.prauga.pvot.designsystem.components.button.PvotButtonStyle
 import com.prauga.pvot.designsystem.theme.PvotSpacing
@@ -53,59 +54,61 @@ private fun OnboardingContent(
     onEvent: (OnboardingEvent) -> Unit,
     modifier: Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(
-            start = PvotSpacing.L,
-            end = PvotSpacing.L,
-            top = PvotSpacing.L + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-            bottom = PvotSpacing.L + WindowInsets.navigationBars.asPaddingValues()
-                .calculateBottomPadding()
-        ),
-        verticalArrangement = Arrangement.spacedBy(PvotSpacing.L)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(PvotSpacing.S)) {
-                Text(
-                    text = stringResource(R.string.onboarding_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = stringResource(R.string.onboarding_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    // The same ground and accent glow as the app's tabs, so the first screen already looks like it.
+    Box(modifier.fillMaxSize()) {
+        PvotGlowBackground(Modifier.matchParentSize())
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PvotSpacing.L,
+                end = PvotSpacing.L,
+                top = PvotSpacing.L + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bottom = PvotSpacing.L + WindowInsets.navigationBars.asPaddingValues()
+                    .calculateBottomPadding()
+            ),
+            verticalArrangement = Arrangement.spacedBy(PvotSpacing.L)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(PvotSpacing.S)) {
+                    Text(
+                        text = stringResource(R.string.onboarding_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = stringResource(R.string.onboarding_subtitle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            item {
+                FolderOptionCard(
+                    folder = PublicFolder.Documents,
+                    added = PublicFolder.Documents in uiState.addedFolders,
+                    onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Documents, it)) },
+                    titleRes = R.string.onboarding_documents_title,
+                    subtitleRes = R.string.onboarding_documents_subtitle,
+                    iconRes = R.drawable.ic_file_text
                 )
             }
-        }
-        item {
-            FolderOptionCard(
-                folder = PublicFolder.Documents,
-                added = PublicFolder.Documents in uiState.addedFolders,
-                onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Documents, it)) },
-                titleRes = R.string.onboarding_documents_title,
-                subtitleRes = R.string.onboarding_documents_subtitle,
-                iconRes = R.drawable.ic_file_text
-            )
-        }
-        item {
-            FolderOptionCard(
-                folder = PublicFolder.Downloads,
-                added = PublicFolder.Downloads in uiState.addedFolders,
-                onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Downloads, it)) },
-                titleRes = R.string.onboarding_downloads_title,
-                subtitleRes = R.string.onboarding_downloads_subtitle,
-                iconRes = R.drawable.ic_download
-            )
-        }
-        item {
-            PvotButton(
-                text = stringResource(R.string.onboarding_continue),
-                onClick = { onEvent(OnboardingEvent.Continue) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            item {
+                FolderOptionCard(
+                    folder = PublicFolder.Downloads,
+                    added = PublicFolder.Downloads in uiState.addedFolders,
+                    onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Downloads, it)) },
+                    titleRes = R.string.onboarding_downloads_title,
+                    subtitleRes = R.string.onboarding_downloads_subtitle,
+                    iconRes = R.drawable.ic_download
+                )
+            }
+            item {
+                PvotButton(
+                    text = stringResource(R.string.onboarding_continue),
+                    onClick = { onEvent(OnboardingEvent.Continue) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

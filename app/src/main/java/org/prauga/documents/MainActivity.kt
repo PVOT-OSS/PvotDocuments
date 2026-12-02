@@ -37,7 +37,7 @@ class MainActivity : PvotBaseActivity() {
         setPvotContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
             val settings = (uiState as? UiState.Success)?.data ?: return@setPvotContent
-            PvotAppTheme(dynamicColor = settings.dynamicColor) {
+            PvotAppTheme {
                 ProvidePvotGlassIntensity(settings.glassIntensity) {
                     if (settings.onboardingComplete) {
                         AppShell()

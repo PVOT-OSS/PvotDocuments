@@ -502,7 +502,7 @@ private fun DocumentGridCard(
         modifier = Modifier.width(dimensionResource(R.dimen.manage_grid_card_width)),
         colors = if (selected) {
             PvotCardDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                containerColor = MaterialTheme.colorScheme.primaryContainer
             )
         } else {
             PvotCardDefaults.colors()

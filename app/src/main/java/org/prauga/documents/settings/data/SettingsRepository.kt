@@ -37,9 +37,6 @@ class SettingsRepository @Inject constructor(
     fun updateGlassIntensity(intensity: Float) =
         update({ copy(glassIntensity = intensity) }) { putFloat(KeyGlassIntensity, intensity) }
 
-    fun updateDynamicColor(enabled: Boolean) =
-        update({ copy(dynamicColor = enabled) }) { putBoolean(KeyDynamicColor, enabled) }
-
     fun updateGridView(enabled: Boolean) =
         update({ copy(gridView = enabled) }) { putBoolean(KeyGridView, enabled) }
 
@@ -66,17 +63,23 @@ class SettingsRepository @Inject constructor(
     }
 
     private fun read(stored: SharedPreferences) = AppSettings(
-        glassIntensity = stored.getFloat(KeyGlassIntensity, PvotGlassDefaults.defaultIntensity()),
-        dynamicColor = stored.getBoolean(KeyDynamicColor, false),
+        glassIntensity = glassStop(stored.getFloat(KeyGlassIntensity, PvotGlassDefaults.defaultIntensity())),
         gridView = stored.getBoolean(KeyGridView, false),
         darkPdfPages = stored.getBoolean(KeyDarkPdfPages, false),
         autosaveOpenedDocuments = if (stored.contains(KeyAutosave)) stored.getBoolean(KeyAutosave, true) else null,
         onboardingComplete = stored.getBoolean(KeyOnboardingComplete, false),
     )
 
+    // Glass has three stops now; a level saved from the old continuous slider lands on the nearest
+    // one, so anything with real glass in it stays glass.
+    private fun glassStop(intensity: Float): Float = when {
+        intensity <= PvotGlassDefaults.SolidIntensity -> PvotGlassDefaults.SolidIntensity
+        intensity <= PvotGlassDefaults.FrostedIntensity + 0.02f -> PvotGlassDefaults.FrostedIntensity
+        else -> PvotGlassDefaults.GlassIntensity
+    }
+
     private companion object {
         const val KeyGlassIntensity = "glass_intensity"
-        const val KeyDynamicColor = "dynamic_color"
         const val KeyGridView = "grid_view"
         const val KeyDarkPdfPages = "dark_pdf_pages"
         const val KeyAutosave = "autosave_opened_documents"

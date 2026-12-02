@@ -4,7 +4,6 @@
 
 package org.prauga.documents.settings
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +34,7 @@ import com.prauga.pvot.designsystem.theme.PvotSpacing
 import org.prauga.documents.BuildConfig
 import org.prauga.documents.R
 import org.prauga.documents.settings.data.AppSettings
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -77,14 +77,6 @@ private fun SettingsContent(
                         summary = stringResource(R.string.settings_grid_summary),
                         checked = settings.gridView,
                         onCheckedChange = { onEvent(SettingsEvent.GridView(it)) }
-                    )
-                }
-                item {
-                    PvotSwitchRow(
-                        title = stringResource(R.string.settings_dynamic_color_title),
-                        summary = stringResource(R.string.settings_dynamic_color_summary),
-                        checked = settings.dynamicColor,
-                        onCheckedChange = { onEvent(SettingsEvent.DynamicColor(it)) }
                     )
                 }
             }
@@ -140,6 +132,17 @@ private fun SettingsContent(
     }
 }
 
+/** The glass stops, in order: Solid, Frosted, Glass. */
+private val GlassStops = listOf(
+    PvotGlassDefaults.SolidIntensity,
+    PvotGlassDefaults.FrostedIntensity,
+    PvotGlassDefaults.GlassIntensity
+)
+
+/** The stop at or below [intensity], so an in-between value lands on a stop. */
+private fun glassStop(intensity: Float): Int =
+    GlassStops.indexOfLast { it <= intensity + 0.001f }.coerceAtLeast(0)
+
 /** [PvotGlassDefaults.maxIntensity] is the device's own cap, 0 wherever it cannot blur. */
 @Composable
 private fun GlassIntensityCard(
@@ -148,10 +151,8 @@ private fun GlassIntensityCard(
     modifier: Modifier = Modifier,
 ) {
     val max = PvotGlassDefaults.maxIntensity()
-    PvotListGroup(
-        modifier = modifier,
-        title = stringResource(R.string.settings_glass_title)
-    ) {
+    val stop = glassStop(intensity.coerceAtMost(max))
+    PvotListGroup(modifier = modifier) {
         item {
             Column(
                 modifier = Modifier
@@ -162,23 +163,42 @@ private fun GlassIntensityCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_glass_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                if (max > 0f) R.string.settings_glass_subtitle
+                                else R.string.settings_glass_subtitle_flat
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = PvotSpacing.XS)
+                        )
+                    }
                     Text(
-                        text = stringResource(glassSubtitleRes()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = stringResource(glassLabelRes(intensity.coerceAtMost(max))),
+                        text = stringResource(
+                            when (stop) {
+                                0 -> R.string.settings_glass_solid
+                                1 -> R.string.settings_glass_frosted
+                                else -> R.string.settings_glass_glass
+                            }
+                        ),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = PvotSpacing.M)
                     )
                 }
                 if (max > 0f) {
+                    // Three stops, snapping.
                     PvotSlider(
-                        value = intensity.coerceAtMost(max),
-                        onValueChange = onIntensityChange,
-                        valueRange = 0f..max,
+                        value = stop.toFloat(),
+                        onValueChange = { onIntensityChange(GlassStops[it.roundToInt()]) },
+                        valueRange = 0f..(GlassStops.size - 1).toFloat(),
+                        steps = GlassStops.size - 2,
                         modifier = Modifier.padding(top = PvotSpacing.S)
                     )
                 }
@@ -193,21 +213,4 @@ private fun GlassIntensityCard(
             }
         }
     }
-}
-
-@Composable
-private fun glassSubtitleRes(): Int = when {
-    PvotGlassDefaults.isLensSupported -> R.string.settings_glass_subtitle
-    PvotGlassDefaults.isBlurSupported -> R.string.settings_glass_subtitle_blur
-    else -> R.string.settings_glass_subtitle_flat
-}
-
-@StringRes
-private fun glassLabelRes(intensity: Float): Int = when {
-    intensity <= PvotGlassDefaults.SolidIntensity -> R.string.settings_glass_solid
-    intensity <= PvotGlassDefaults.FrostedIntensity + 0.02f -> R.string.settings_glass_frosted
-    intensity <= 0.34f -> R.string.settings_glass_light
-    intensity <= 0.67f -> R.string.settings_glass_medium
-    intensity < 1f -> R.string.settings_glass_rich
-    else -> R.string.settings_glass_full
 }
