@@ -9,7 +9,6 @@ package org.prauga.documents.settings.data
  */
 data class AppSettings(
     val glassIntensity: Float,
-    val dynamicColor: Boolean,
     val gridView: Boolean,
     val darkPdfPages: Boolean,
     val autosaveOpenedDocuments: Boolean?,

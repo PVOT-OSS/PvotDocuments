@@ -54,11 +54,8 @@ Dependency injection uses [Hilt](https://dagger.dev/hilt/) (`com.google.dagger:h
 Debug builds log through [Timber](https://github.com/JakeWharton/timber), Copyright 2013 Jake
 Wharton, Apache License 2.0. The license text is in `LICENSES/Apache-2.0.txt`.
 
-## Tabler Icons
+## Phosphor Icons
 
-The icons in `app/src/main/res/drawable/` (`ic_chevron_down.xml`, `ic_chevron_up.xml`,
-`ic_download.xml`, `ic_file_text.xml`, `ic_folder.xml`, `ic_folder_plus.xml`, `ic_more.xml`,
-`ic_pencil.xml`, `ic_recent.xml`, `ic_restore.xml`, `ic_search.xml`, `ic_settings.xml`,
-`ic_share.xml`, `ic_trash.xml`, `ic_x.xml`) are converted from
-[Tabler Icons](https://tabler.io/icons), Copyright (c) 2020-2026 Paweł Kuna, MIT License. The
-license text is in `LICENSES/MIT.txt`.
+The icons in `app/src/main/res/drawable/` whose names start with `ic_` (all but the launcher icon)
+are converted from [Phosphor Icons](https://phosphoricons.com), Copyright (c) 2023 Phosphor Icons,
+MIT License. Each file names the icon it came from. The license text is in `LICENSES/MIT.txt`.

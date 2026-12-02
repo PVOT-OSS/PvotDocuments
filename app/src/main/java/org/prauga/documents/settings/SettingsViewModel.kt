@@ -27,7 +27,6 @@ class SettingsViewModel @Inject constructor(
     fun onEvent(event: SettingsEvent) {
         when (event) {
             is SettingsEvent.GridView -> settingsRepository.updateGridView(event.enabled)
-            is SettingsEvent.DynamicColor -> settingsRepository.updateDynamicColor(event.enabled)
             is SettingsEvent.GlassIntensity -> settingsRepository.updateGlassIntensity(event.intensity)
             is SettingsEvent.AutosaveOpenedDocuments ->
                 settingsRepository.updateAutosaveOpenedDocuments(event.enabled)
