@@ -19,29 +19,41 @@ fun DocumentActionsSheet(
     onShare: () -> Unit,
     onRename: () -> Unit,
     onSelect: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
 ) {
     PvotBottomSheet(visible = true, onDismissRequest = onDismiss, title = document.name) {
         PvotSheetItem(
             title = stringResource(R.string.manage_share_document_action),
             icon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) },
-            onClick = { onDismiss(); onShare() }
+            onClick = {
+                onDismiss()
+                onShare()
+            },
         )
         PvotSheetItem(
             title = stringResource(R.string.manage_rename_document_action),
             icon = { Icon(painterResource(R.drawable.ic_pencil), contentDescription = null) },
-            onClick = { onDismiss(); onRename() }
+            onClick = {
+                onDismiss()
+                onRename()
+            },
         )
         PvotSheetItem(
             title = stringResource(R.string.manage_select_document_action),
             icon = { Icon(painterResource(R.drawable.ic_checkbox), contentDescription = null) },
-            onClick = { onDismiss(); onSelect() }
+            onClick = {
+                onDismiss()
+                onSelect()
+            },
         )
         PvotSheetItem(
             title = stringResource(R.string.manage_delete_document_action),
             icon = { Icon(painterResource(R.drawable.ic_trash), contentDescription = null) },
             destructive = true,
-            onClick = { onDismiss(); onDelete() }
+            onClick = {
+                onDismiss()
+                onDelete()
+            },
         )
     }
 }

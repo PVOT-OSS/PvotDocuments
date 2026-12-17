@@ -9,15 +9,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Shared between [PdfView], which owns the selection, and [PdfSelectionBar], which offers its
- * actions while something is selected. */
+/**
+ * Shared between [PdfView], which owns the selection, and [PdfSelectionBar], which offers its
+ * actions while something is selected.
+ */
 @Stable
 class PdfSelectionState {
     var active by mutableStateOf(false)
         internal set
 
-    /** Height of [PdfSelectionBar] from the bottom of the screen, so a selection drag knows
-     * where the visible document ends and auto-scrolls before the finger reaches the bar. */
+    /**
+     * Height of [PdfSelectionBar] from the bottom of the screen, so a selection drag knows where
+     * the visible document ends and auto-scrolls before the finger reaches the bar.
+     */
     var barHeightPx by mutableIntStateOf(0)
         internal set
 

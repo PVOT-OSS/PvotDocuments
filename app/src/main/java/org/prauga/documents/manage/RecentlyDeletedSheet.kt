@@ -37,14 +37,14 @@ fun RecentlyDeletedSheet(
     PvotBottomSheet(
         visible = true,
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.manage_recently_deleted_title)
+        title = stringResource(R.string.manage_recently_deleted_title),
     ) {
         if (documents.isEmpty()) {
             Text(
                 text = stringResource(R.string.trash_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(PvotSpacing.L)
+                modifier = Modifier.fillMaxWidth().padding(PvotSpacing.L),
             )
             return@PvotBottomSheet
         }
@@ -57,31 +57,33 @@ fun RecentlyDeletedSheet(
                     Icon(
                         painterResource(R.drawable.ic_file_text),
                         contentDescription = null,
-                        tint = documentKind(document.name, document.mimeType).color()
+                        tint = documentKind(document.name, document.mimeType).color(),
                     )
                 },
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(PvotSpacing.XS)) {
                         PvotIconButton(
                             icon = painterResource(R.drawable.ic_restore),
-                            contentDescription = stringResource(
-                                R.string.trash_restore_document,
-                                document.name
-                            ),
+                            contentDescription =
+                                stringResource(
+                                    R.string.trash_restore_document,
+                                    document.name,
+                                ),
                             onClick = { onRestore(trashed) },
-                            size = PvotIconButtonDefaults.SmallSize
+                            size = PvotIconButtonDefaults.SmallSize,
                         )
                         PvotIconButton(
                             icon = painterResource(R.drawable.ic_x),
-                            contentDescription = stringResource(
-                                R.string.trash_delete_forever,
-                                document.name
-                            ),
+                            contentDescription =
+                                stringResource(
+                                    R.string.trash_delete_forever,
+                                    document.name,
+                                ),
                             onClick = { onDeleteForever(trashed) },
-                            size = PvotIconButtonDefaults.SmallSize
+                            size = PvotIconButtonDefaults.SmallSize,
                         )
                     }
-                }
+                },
             )
         }
     }

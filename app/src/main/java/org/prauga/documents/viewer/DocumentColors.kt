@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import org.prauga.documents.R
 
-/** Colors for documents that set none of their own; the same in light and dark theme, like paper. */
+/**
+ * Colors for documents that set none of their own; the same in light and dark theme, like paper.
+ */
 internal object DocumentColors {
     val paper: Color
         @Composable get() = colorResource(R.color.document_paper)

@@ -7,6 +7,8 @@ package org.prauga.documents.settings.data
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.prauga.pvot.designsystem.effects.PvotGlassDefaults
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,12 +19,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.prauga.documents.common.coroutines.ApplicationScope
 import org.prauga.documents.common.preferences.DocumentsPreferences
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** [settings] is null until the preferences file has been read. */
 @Singleton
-class SettingsRepository @Inject constructor(
+class SettingsRepository
+@Inject
+constructor(
     private val preferences: DocumentsPreferences,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -54,7 +56,10 @@ class SettingsRepository @Inject constructor(
 
     // The in-memory value changes at once so a dragged slider follows the finger; the stored file
     // is then the source of truth again.
-    private fun update(change: AppSettings.() -> AppSettings, persist: SharedPreferences.Editor.() -> Unit) {
+    private fun update(
+        change: AppSettings.() -> AppSettings,
+        persist: SharedPreferences.Editor.() -> Unit,
+    ) {
         state.update { it?.change() }
         scope.launch {
             writes.withLock {
@@ -65,14 +70,17 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    private fun read(stored: SharedPreferences) = AppSettings(
-        glassIntensity = stored.getFloat(KeyGlassIntensity, PvotGlassDefaults.defaultIntensity()),
-        dynamicColor = stored.getBoolean(KeyDynamicColor, false),
-        gridView = stored.getBoolean(KeyGridView, false),
-        darkPdfPages = stored.getBoolean(KeyDarkPdfPages, false),
-        autosaveOpenedDocuments = if (stored.contains(KeyAutosave)) stored.getBoolean(KeyAutosave, true) else null,
-        onboardingComplete = stored.getBoolean(KeyOnboardingComplete, false),
-    )
+    private fun read(stored: SharedPreferences) =
+        AppSettings(
+            glassIntensity =
+                stored.getFloat(KeyGlassIntensity, PvotGlassDefaults.defaultIntensity()),
+            dynamicColor = stored.getBoolean(KeyDynamicColor, false),
+            gridView = stored.getBoolean(KeyGridView, false),
+            darkPdfPages = stored.getBoolean(KeyDarkPdfPages, false),
+            autosaveOpenedDocuments =
+                if (stored.contains(KeyAutosave)) stored.getBoolean(KeyAutosave, true) else null,
+            onboardingComplete = stored.getBoolean(KeyOnboardingComplete, false),
+        )
 
     private companion object {
         const val KeyGlassIntensity = "glass_intensity"

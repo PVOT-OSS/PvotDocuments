@@ -15,21 +15,24 @@ import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfiumCore
 import io.legere.pdfiumandroid.api.Bookmark
 import io.legere.pdfiumandroid.api.PdfPasswordException
+import java.io.Closeable
+import java.io.IOException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.Closeable
-import java.io.IOException
-import kotlin.math.roundToInt
 
-/** One open PDF, rendered and searched in-process by Pdfium. Every Pdfium call runs on one
- * serial background dispatcher: Pdfium isn't thread-safe, and serialising also keeps a long search
- * from racing the renders the user is waiting on. [pageAspects] is width / height per page, as
- * displayed (Pdfium applies the page's own /Rotate). */
-internal class PdfiumDocument private constructor(
+/**
+ * One open PDF, rendered and searched in-process by Pdfium. Every Pdfium call runs on one serial
+ * background dispatcher: Pdfium isn't thread-safe, and serialising also keeps a long search from
+ * racing the renders the user is waiting on. [pageAspects] is width / height per page, as displayed
+ * (Pdfium applies the page's own /Rotate).
+ */
+internal class PdfiumDocument
+private constructor(
     private val fd: ParcelFileDescriptor,
     private val doc: PdfDocument,
     val pageAspects: List<Float>,
@@ -38,54 +41,76 @@ internal class PdfiumDocument private constructor(
     private val scope = CoroutineScope(SupervisorJob() + pdfium)
 
     // Opening a page parses its content stream, so keep the few most recently used ones open.
-    private val openPages = object : LruCache<Int, PdfPage>(OpenPageCount) {
-        override fun entryRemoved(evicted: Boolean, key: Int, oldValue: PdfPage, newValue: PdfPage?) {
-            oldValue.close()
+    private val openPages =
+        object : LruCache<Int, PdfPage>(OpenPageCount) {
+            override fun entryRemoved(
+                evicted: Boolean,
+                key: Int,
+                oldValue: PdfPage,
+                newValue: PdfPage?,
+            ) {
+                oldValue.close()
+            }
         }
-    }
 
     // Full-page renders at list width, kept across scrolling so a page coming back into view
     // doesn't re-render. Bounded by bytes, not count: one page bitmap is several megabytes.
-    private val pageBitmaps = object : LruCache<Int, Bitmap>(pageCacheBytes()) {
-        override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
-    }
+    private val pageBitmaps =
+        object : LruCache<Int, Bitmap>(pageCacheBytes()) {
+            override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
+        }
 
     // Page overview thumbnails, kept apart from the full renders so browsing the grid doesn't
     // evict the pages being read.
-    private val thumbnails = object : LruCache<Int, Bitmap>(ThumbnailCacheBytes) {
-        override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
-    }
+    private val thumbnails =
+        object : LruCache<Int, Bitmap>(ThumbnailCacheBytes) {
+            override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
+        }
 
     private val pageTexts = LruCache<Int, PageText>(TextCacheCount)
     private val pageLinkCache = LruCache<Int, List<PageLink>>(TextCacheCount)
 
-    val pageCount: Int get() = pageAspects.size
+    val pageCount: Int
+        get() = pageAspects.size
 
-    /** The cached full-page render at [widthPx], if there is one — lets a page that scrolls back
-     * into view draw immediately instead of flashing blank while [renderPage] runs. */
+    /**
+     * The cached full-page render at [widthPx], if there is one — lets a page that scrolls back
+     * into view draw immediately instead of flashing blank while [renderPage] runs.
+     */
     fun cachedPage(index: Int, widthPx: Int): Bitmap? =
         pageBitmaps.get(index)?.takeIf { it.width == widthPx }
 
-    suspend fun renderPage(index: Int, widthPx: Int, heightPx: Int): Bitmap = withContext(pdfium) {
-        cachedPage(index, widthPx)?.let { return@withContext it }
-        val bitmap = createBitmap(widthPx, heightPx)
-        page(index).renderPageBitmap(bitmap, 0, 0, widthPx, heightPx, renderAnnot = true)
-        pageBitmaps.put(index, bitmap)
-        bitmap
-    }
+    suspend fun renderPage(index: Int, widthPx: Int, heightPx: Int): Bitmap =
+        withContext(pdfium) {
+            cachedPage(index, widthPx)?.let {
+                return@withContext it
+            }
+            val bitmap = createBitmap(widthPx, heightPx)
+            page(index).renderPageBitmap(bitmap, 0, 0, widthPx, heightPx, renderAnnot = true)
+            pageBitmaps.put(index, bitmap)
+            bitmap
+        }
 
-    suspend fun renderThumbnail(index: Int, widthPx: Int): Bitmap = withContext(pdfium) {
-        thumbnails.get(index)?.takeIf { it.width == widthPx }?.let { return@withContext it }
-        val heightPx = (widthPx / pageAspects[index]).roundToInt().coerceAtLeast(1)
-        val bitmap = createBitmap(widthPx, heightPx)
-        page(index).renderPageBitmap(bitmap, 0, 0, widthPx, heightPx, renderAnnot = true)
-        thumbnails.put(index, bitmap)
-        bitmap
-    }
+    suspend fun renderThumbnail(index: Int, widthPx: Int): Bitmap =
+        withContext(pdfium) {
+            thumbnails
+                .get(index)
+                ?.takeIf { it.width == widthPx }
+                ?.let {
+                    return@withContext it
+                }
+            val heightPx = (widthPx / pageAspects[index]).roundToInt().coerceAtLeast(1)
+            val bitmap = createBitmap(widthPx, heightPx)
+            page(index).renderPageBitmap(bitmap, 0, 0, widthPx, heightPx, renderAnnot = true)
+            thumbnails.put(index, bitmap)
+            bitmap
+        }
 
-    /** Just the part of the page that's on screen, rendered as if the whole page were
-     * [fullWidthPx] by [fullHeightPx]. This is what keeps a zoomed-in page sharp: a whole page at
-     * 4x would be hundreds of megabytes, but the visible part is never bigger than the screen. */
+    /**
+     * Just the part of the page that's on screen, rendered as if the whole page were [fullWidthPx]
+     * by [fullHeightPx]. This is what keeps a zoomed-in page sharp: a whole page at 4x would be
+     * hundreds of megabytes, but the visible part is never bigger than the screen.
+     */
     suspend fun renderRegion(
         index: Int,
         fullWidthPx: Int,
@@ -94,100 +119,145 @@ internal class PdfiumDocument private constructor(
         top: Int,
         width: Int,
         height: Int,
-    ): Bitmap = withContext(pdfium) {
-        val bitmap = createBitmap(width, height)
-        page(index).renderPageBitmap(bitmap, -left, -top, fullWidthPx, fullHeightPx, renderAnnot = true)
-        bitmap
-    }
+    ): Bitmap =
+        withContext(pdfium) {
+            val bitmap = createBitmap(width, height)
+            page(index)
+                .renderPageBitmap(
+                    bitmap,
+                    -left,
+                    -top,
+                    fullWidthPx,
+                    fullHeightPx,
+                    renderAnnot = true,
+                )
+            bitmap
+        }
 
-    suspend fun pageText(index: Int): PageText = withContext(pdfium) {
-        pageTexts.get(index)?.let { return@withContext it }
-        val page = page(index)
-        val toPage = pageMapper(page)
-        val text = page.openTextPage().use { textPage ->
-            val count = textPage.textPageCountChars().coerceAtLeast(0)
-            val chars = if (count > 0) textPage.textPageGetText(0, count).orEmpty() else ""
-            val boxes = List(count) { i ->
-                textPage.textPageGetCharBox(i)
-                    ?.takeIf { it.width() != 0f || it.height() != 0f }
-                    ?.let(toPage)
+    suspend fun pageText(index: Int): PageText =
+        withContext(pdfium) {
+            pageTexts.get(index)?.let {
+                return@withContext it
             }
-            PageText(chars, boxes)
-        }
-        pageTexts.put(index, text)
-        text
-    }
-
-    suspend fun pageLinks(index: Int): List<PageLink> = withContext(pdfium) {
-        pageLinkCache.get(index)?.let { return@withContext it }
-        val page = page(index)
-        val toPage = pageMapper(page)
-        val annotated = page.getPageLinks().mapNotNull { link ->
-            val dest = link.destPageIdx?.takeIf { it in 0 until pageCount }
-            val uri = link.uri?.let(::openableUri)
-            if (dest == null && uri == null) null else PageLink(listOf(toPage(link.bounds)), dest, uri)
-        }
-        // Addresses written in the text ("www.example.com", "name@example.com") that the PDF
-        // didn't make into links. Pdfium finds them, and adds the scheme. One already covered by a
-        // link annotation is left to the annotation.
-        val inText = page.openTextPage().use { textPage ->
-            textPage.loadWebLink()?.use { webLinks ->
-                (0 until webLinks.countWebLinks()).mapNotNull { i ->
-                    val uri = webLinks.getURL(i, MaxUrlLength)?.let(::openableUri) ?: return@mapNotNull null
-                    val rects = (0 until webLinks.countRects(i)).mapNotNull { r -> webLinks.getRect(i, r) }.map(toPage)
-                    val covered = rects.any { r ->
-                        annotated.any { link -> link.rects.any { it.contains((r.left + r.right) / 2f, (r.top + r.bottom) / 2f) } }
-                    }
-                    if (rects.isEmpty() || covered) null else PageLink(rects, null, uri)
-                }
-            }.orEmpty()
-        }
-        val links = annotated + inText
-        pageLinkCache.put(index, links)
-        links
-    }
-
-    suspend fun outline(): List<OutlineEntry> = withContext(pdfium) {
-        buildList {
-            fun walk(bookmarks: List<Bookmark>, depth: Int) {
-                for (b in bookmarks) {
-                    val page = b.pageIdx.toInt()
-                    val title = b.title?.trim().orEmpty()
-                    if (title.isNotEmpty() && page in 0 until pageCount) add(OutlineEntry(title, page, depth))
-                    walk(b.children, depth + 1)
-                }
-            }
-            walk(doc.getTableOfContents(), 0)
-        }
-    }
-
-    /** Every case-insensitive match of [query], in page order, each with the rectangles it covers
-     * (more than one when a match wraps onto the next line). */
-    suspend fun search(query: String): List<SearchMatch> = withContext(pdfium) {
-        if (query.isBlank()) return@withContext emptyList()
-        buildList {
-            for (index in 0 until pageCount) {
-                val page = page(index)
-                val toPage = pageMapper(page)
+            val page = page(index)
+            val toPage = pageMapper(page)
+            val text =
                 page.openTextPage().use { textPage ->
-                    textPage.findStart(query, emptySet(), 0)?.use { find ->
-                        while (find.findNext()) {
-                            val start = find.getSchResultIndex()
-                            val length = find.getSchCount()
-                            val rects = (0 until textPage.textPageCountRects(start, length))
-                                .mapNotNull { textPage.textPageGetRect(it) }
-                                .map(toPage)
-                            if (rects.isNotEmpty()) add(SearchMatch(index, rects))
+                    val count = textPage.textPageCountChars().coerceAtLeast(0)
+                    val chars = if (count > 0) textPage.textPageGetText(0, count).orEmpty() else ""
+                    val boxes =
+                        List(count) { i ->
+                            textPage
+                                .textPageGetCharBox(i)
+                                ?.takeIf { it.width() != 0f || it.height() != 0f }
+                                ?.let(toPage)
+                        }
+                    PageText(chars, boxes)
+                }
+            pageTexts.put(index, text)
+            text
+        }
+
+    suspend fun pageLinks(index: Int): List<PageLink> =
+        withContext(pdfium) {
+            pageLinkCache.get(index)?.let {
+                return@withContext it
+            }
+            val page = page(index)
+            val toPage = pageMapper(page)
+            val annotated =
+                page.getPageLinks().mapNotNull { link ->
+                    val dest = link.destPageIdx?.takeIf { it in 0 until pageCount }
+                    val uri = link.uri?.let(::openableUri)
+                    if (dest == null && uri == null) null
+                    else PageLink(listOf(toPage(link.bounds)), dest, uri)
+                }
+            // Addresses written in the text ("www.example.com", "name@example.com") that the PDF
+            // didn't make into links. Pdfium finds them, and adds the scheme. One already covered
+            // by a
+            // link annotation is left to the annotation.
+            val inText =
+                page.openTextPage().use { textPage ->
+                    textPage
+                        .loadWebLink()
+                        ?.use { webLinks ->
+                            (0 until webLinks.countWebLinks()).mapNotNull { i ->
+                                val uri =
+                                    webLinks.getURL(i, MaxUrlLength)?.let(::openableUri)
+                                        ?: return@mapNotNull null
+                                val rects =
+                                    (0 until webLinks.countRects(i))
+                                        .mapNotNull { r -> webLinks.getRect(i, r) }
+                                        .map(toPage)
+                                val covered = rects.any { r ->
+                                    annotated.any { link ->
+                                        link.rects.any {
+                                            it.contains(
+                                                (r.left + r.right) / 2f,
+                                                (r.top + r.bottom) / 2f,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (rects.isEmpty() || covered) null else PageLink(rects, null, uri)
+                            }
+                        }
+                        .orEmpty()
+                }
+            val links = annotated + inText
+            pageLinkCache.put(index, links)
+            links
+        }
+
+    suspend fun outline(): List<OutlineEntry> =
+        withContext(pdfium) {
+            buildList {
+                fun walk(bookmarks: List<Bookmark>, depth: Int) {
+                    for (b in bookmarks) {
+                        val page = b.pageIdx.toInt()
+                        val title = b.title?.trim().orEmpty()
+                        if (title.isNotEmpty() && page in 0 until pageCount)
+                            add(OutlineEntry(title, page, depth))
+                        walk(b.children, depth + 1)
+                    }
+                }
+                walk(doc.getTableOfContents(), 0)
+            }
+        }
+
+    /**
+     * Every case-insensitive match of [query], in page order, each with the rectangles it covers
+     * (more than one when a match wraps onto the next line).
+     */
+    suspend fun search(query: String): List<SearchMatch> =
+        withContext(pdfium) {
+            if (query.isBlank()) return@withContext emptyList()
+            buildList {
+                for (index in 0 until pageCount) {
+                    val page = page(index)
+                    val toPage = pageMapper(page)
+                    page.openTextPage().use { textPage ->
+                        textPage.findStart(query, emptySet(), 0)?.use { find ->
+                            while (find.findNext()) {
+                                val start = find.getSchResultIndex()
+                                val length = find.getSchCount()
+                                val rects =
+                                    (0 until textPage.textPageCountRects(start, length))
+                                        .mapNotNull { textPage.textPageGetRect(it) }
+                                        .map(toPage)
+                                if (rects.isNotEmpty()) add(SearchMatch(index, rects))
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    /** Drops every cache, open Pdfium pages included: a scanned document holds several large
-     * decoded images per open page. Runs after any queued render, so nothing in use is closed
-     * underneath it. */
+    /**
+     * Drops every cache, open Pdfium pages included: a scanned document holds several large decoded
+     * images per open page. Runs after any queued render, so nothing in use is closed underneath
+     * it.
+     */
     fun trimMemory() {
         scope.launch {
             pageBitmaps.evictAll()
@@ -209,13 +279,17 @@ internal class PdfiumDocument private constructor(
     }
 
     private fun page(index: Int): PdfPage =
-        openPages.get(index) ?: (doc.openPage(index) ?: throw IOException("Page $index failed to load"))
-            .also { openPages.put(index, it) }
+        openPages.get(index)
+            ?: (doc.openPage(index) ?: throw IOException("Page $index failed to load")).also {
+                openPages.put(index, it)
+            }
 
-    /** Maps Pdfium page-space rectangles (points, y up, possibly rotated or offset by the crop
-     * box) to [PageRect] fractions. Pdfium's own page-to-device mapping is integer-valued, so it's
+    /**
+     * Maps Pdfium page-space rectangles (points, y up, possibly rotated or offset by the crop box)
+     * to [PageRect] fractions. Pdfium's own page-to-device mapping is integer-valued, so it's
      * sampled once at three points on a huge virtual device and the affine transform reused for
-     * every rectangle, rather than calling into native code per character. */
+     * every rectangle, rather than calling into native code per character.
+     */
     private fun pageMapper(page: PdfPage): (RectF) -> PageRect {
         val size = MapperDeviceSize
         val origin = page.mapPageCoordsToDevice(0, 0, size, size, 0, 0.0, 0.0)
@@ -237,10 +311,14 @@ internal class PdfiumDocument private constructor(
     companion object {
         private const val MaxUrlLength = 2048
 
-        /** [raw] as a link we'll offer to open, or null: trimmed of the terminating NUL Pdfium
-         * includes, a bare "www." address given its scheme, and only safe schemes kept. */
+        /**
+         * [raw] as a link we'll offer to open, or null: trimmed of the terminating NUL Pdfium
+         * includes, a bare "www." address given its scheme, and only safe schemes kept.
+         */
         private fun openableUri(raw: String): String? =
-            raw.trim().trimEnd('\u0000').trim()
+            raw.trim()
+                .trimEnd('\u0000')
+                .trim()
                 .let { if (it.startsWith("www.", ignoreCase = true)) "https://$it" else it }
                 .takeIf { it.isNotEmpty() && isOpenableLink(it) }
 
@@ -253,28 +331,37 @@ internal class PdfiumDocument private constructor(
         private fun pageCacheBytes(): Int =
             (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(96L * 1024 * 1024).toInt()
 
-        /** Opens [uri] through its file descriptor rather than reading it into memory, so a large
-         * scanned document isn't copied whole into the heap just to be viewed. */
-        suspend fun open(context: Context, uri: Uri, password: String? = null): PdfiumDocument = withContext(Dispatchers.IO) {
-            val fd = context.contentResolver.openFileDescriptor(uri, "r")
-                ?: throw IOException("Could not open $uri")
-            try {
-                val doc = try {
-                    val core = PdfiumCore(context)
-                    if (password == null) core.newDocument(fd) else core.newDocument(fd, password)
-                } catch (_: PdfPasswordException) {
-                    throw PdfPasswordRequiredException(passwordWasGiven = password != null)
+        /**
+         * Opens [uri] through its file descriptor rather than reading it into memory, so a large
+         * scanned document isn't copied whole into the heap just to be viewed.
+         */
+        suspend fun open(context: Context, uri: Uri, password: String? = null): PdfiumDocument =
+            withContext(Dispatchers.IO) {
+                val fd =
+                    context.contentResolver.openFileDescriptor(uri, "r")
+                        ?: throw IOException("Could not open $uri")
+                try {
+                    val doc =
+                        try {
+                            val core = PdfiumCore(context)
+                            if (password == null) core.newDocument(fd)
+                            else core.newDocument(fd, password)
+                        } catch (_: PdfPasswordException) {
+                            throw PdfPasswordRequiredException(passwordWasGiven = password != null)
+                        }
+                    // Sizes in tenths of a point, read without opening any page; only the ratio is
+                    // used.
+                    val aspects =
+                        doc.getPageSizes(PageSizeDpi).map { size ->
+                            (size.width.toFloat() / size.height).takeIf { it.isFinite() && it > 0f }
+                                ?: DefaultAspect
+                        }
+                    PdfiumDocument(fd, doc, aspects)
+                } catch (e: Exception) {
+                    fd.close()
+                    throw e
                 }
-                // Sizes in tenths of a point, read without opening any page; only the ratio is used.
-                val aspects = doc.getPageSizes(PageSizeDpi).map { size ->
-                    (size.width.toFloat() / size.height).takeIf { it.isFinite() && it > 0f } ?: DefaultAspect
-                }
-                PdfiumDocument(fd, doc, aspects)
-            } catch (e: Exception) {
-                fd.close()
-                throw e
             }
-        }
 
         private const val PageSizeDpi = 720
         private const val DefaultAspect = 0.7071f

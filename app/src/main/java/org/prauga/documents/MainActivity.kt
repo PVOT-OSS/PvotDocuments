@@ -47,7 +47,7 @@ class MainActivity : PvotBaseActivity() {
                     incomingUri?.let { uri ->
                         IncomingDocumentHandler(
                             uri = uri,
-                            onHandled = { incomingUri = null }
+                            onHandled = { incomingUri = null },
                         )
                     }
                 }
@@ -64,11 +64,12 @@ class MainActivity : PvotBaseActivity() {
     // Only content:// URIs: a file:// URI from another app could name a file in this app's own
     // private storage, which the viewer and autosave would then read on that app's behalf.
     private fun incomingDocumentUri(intent: Intent?): Uri? {
-        val uri = when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> intent.parcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
-            else -> null
-        }
+        val uri =
+            when (intent?.action) {
+                Intent.ACTION_VIEW -> intent.data
+                Intent.ACTION_SEND -> intent.parcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
+                else -> null
+            }
         return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
     }
 }

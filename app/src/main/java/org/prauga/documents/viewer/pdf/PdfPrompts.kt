@@ -44,8 +44,10 @@ import com.prauga.pvot.designsystem.components.textfield.PvotTextField
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import org.prauga.documents.R
 
-/** [wrongPassword] when the last one tried, [attempt], didn't open it. The password isn't stored
- * anywhere; it lives as long as the viewer. */
+/**
+ * [wrongPassword] when the last one tried, [attempt], didn't open it. The password isn't stored
+ * anywhere; it lives as long as the viewer.
+ */
 @Composable
 internal fun PdfPasswordPrompt(
     wrongPassword: Boolean,
@@ -63,11 +65,12 @@ internal fun PdfPasswordPrompt(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.ime)
-            .verticalScroll(rememberScrollState())
-            .padding(PvotSpacing.L),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.ime)
+                .verticalScroll(rememberScrollState())
+                .padding(PvotSpacing.L),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PvotSpacing.L, Alignment.CenterVertically),
     ) {
@@ -79,11 +82,13 @@ internal fun PdfPasswordPrompt(
             value = password,
             onValueChange = { password = it },
             label = stringResource(R.string.viewer_pdf_password_label),
-            supportingText = if (wrongPassword) stringResource(R.string.viewer_pdf_password_wrong) else null,
+            supportingText =
+                if (wrongPassword) stringResource(R.string.viewer_pdf_password_wrong) else null,
             isError = wrongPassword,
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
         )
@@ -96,8 +101,10 @@ internal fun PdfPasswordPrompt(
     }
 }
 
-/** Asks before leaving the app for a link in the PDF, showing where it goes: a document can label
- * a link one thing and point it somewhere else. Only web, mail and phone links are offered. */
+/**
+ * Asks before leaving the app for a link in the PDF, showing where it goes: a document can label a
+ * link one thing and point it somewhere else. Only web, mail and phone links are offered.
+ */
 @Composable
 internal fun OpenLinkDialog(link: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -114,7 +121,8 @@ internal fun OpenLinkDialog(link: String, onDismiss: () -> Unit) {
             style = PvotDialogActionStyle.Primary,
             enabled = !failed,
             onClick = {
-                val intent = Intent(Intent.ACTION_VIEW, link.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+                val intent =
+                    Intent(Intent.ACTION_VIEW, link.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
                 try {
                     context.startActivity(intent)
                     onDismiss()
@@ -126,7 +134,9 @@ internal fun OpenLinkDialog(link: String, onDismiss: () -> Unit) {
     }
 }
 
-/** Whether a link from a PDF is one we'll offer to open: other schemes (`file:`, `content:`,
- * `intent:`, `javascript:`) could reach into the device rather than out to the web. */
+/**
+ * Whether a link from a PDF is one we'll offer to open: other schemes (`file:`, `content:`,
+ * `intent:`, `javascript:`) could reach into the device rather than out to the web.
+ */
 internal fun isOpenableLink(uri: String): Boolean =
     uri.toUri().scheme?.lowercase() in setOf("http", "https", "mailto", "tel")

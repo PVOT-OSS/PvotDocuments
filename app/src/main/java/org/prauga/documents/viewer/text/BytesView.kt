@@ -21,22 +21,36 @@ import org.prauga.documents.R
 import org.prauga.documents.common.formatFileSize
 import org.prauga.documents.viewer.data.ByteSource
 
-/** A file no viewer understands, as offset, bytes in hex and the printable ones as text, read a row
- * at a time as it scrolls into view. */
+/**
+ * A file no viewer understands, as offset, bytes in hex and the printable ones as text, read a row
+ * at a time as it scrolls into view.
+ */
 @Composable
-internal fun BytesView(source: ByteSource, mimeType: String, topPadding: Dp, modifier: Modifier = Modifier) {
+internal fun BytesView(
+    source: ByteSource,
+    mimeType: String,
+    topPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
     val rows = ((source.size + BytesPerRow - 1) / BytesPerRow).toInt()
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(start = PvotSpacing.L, end = PvotSpacing.L, top = topPadding + PvotSpacing.L, bottom = PvotSpacing.L),
+        contentPadding =
+            PaddingValues(
+                start = PvotSpacing.L,
+                end = PvotSpacing.L,
+                top = topPadding + PvotSpacing.L,
+                bottom = PvotSpacing.L,
+            ),
     ) {
         item {
             Text(
-                text = stringResource(
-                    R.string.viewer_bytes_summary,
-                    formatFileSize(source.size),
-                    mimeType.ifEmpty { stringResource(R.string.viewer_type_unknown) },
-                ),
+                text =
+                    stringResource(
+                        R.string.viewer_bytes_summary,
+                        formatFileSize(source.size),
+                        mimeType.ifEmpty { stringResource(R.string.viewer_type_unknown) },
+                    ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(bottom = PvotSpacing.M),
@@ -49,7 +63,8 @@ internal fun BytesView(source: ByteSource, mimeType: String, topPadding: Dp, mod
 @Composable
 private fun BytesRow(source: ByteSource, row: Int) {
     val offset = row.toLong() * BytesPerRow
-    val bytes by produceState<ByteArray?>(null, source, row) { value = source.read(offset, BytesPerRow) }
+    val bytes by
+        produceState<ByteArray?>(null, source, row) { value = source.read(offset, BytesPerRow) }
     Text(
         text = bytes?.let { formatRow(offset, it) } ?: "%08X".format(offset),
         style = MaterialTheme.typography.bodySmall,
@@ -60,7 +75,10 @@ private fun BytesRow(source: ByteSource, row: Int) {
 
 private fun formatRow(offset: Long, bytes: ByteArray): String {
     val hex = bytes.joinToString(" ") { "%02X".format(it) }.padEnd(BytesPerRow * 3 - 1)
-    val printable = bytes.joinToString("") { b -> (b.toInt() and 0xFF).let { if (it in 0x20..0x7E) it.toChar().toString() else "." } }
+    val printable =
+        bytes.joinToString("") { b ->
+            (b.toInt() and 0xFF).let { if (it in 0x20..0x7E) it.toChar().toString() else "." }
+        }
     return "%08X  %s  %s".format(offset, hex, printable)
 }
 

@@ -13,11 +13,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class RichDocumentParsersTest {
 
-    @Test
-    fun readsWordHeadingsBoldListsAndTables() = check(parseDocx(fixture("report.docx")))
+    @Test fun readsWordHeadingsBoldListsAndTables() = check(parseDocx(fixture("report.docx")))
 
-    @Test
-    fun readsOpenDocumentTextTheSameWay() = check(parseOdt(fixture("report.odt")))
+    @Test fun readsOpenDocumentTextTheSameWay() = check(parseOdt(fixture("report.odt")))
 
     private fun check(document: RichDocument) = document.use {
         val paragraphs = it.blocks.filterIsInstance<DocParagraph>().filterNot(DocParagraph::isEmpty)

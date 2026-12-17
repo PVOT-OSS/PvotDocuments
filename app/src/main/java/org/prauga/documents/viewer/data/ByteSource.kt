@@ -4,12 +4,12 @@
 package org.prauga.documents.viewer.data
 
 import android.os.ParcelFileDescriptor
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /** A file read at any offset without holding it in memory; [close] also deletes [ownedCopy]. */
 class ByteSource(
@@ -20,19 +20,20 @@ class ByteSource(
     val size: Long = descriptor.statSize
     private val channel = FileInputStream(descriptor.fileDescriptor).channel
 
-    suspend fun read(offset: Long, length: Int): ByteArray = withContext(io) {
-        synchronized(this@ByteSource) {
-            val count = minOf(length.toLong(), size - offset).coerceAtLeast(0).toInt()
-            val buffer = ByteBuffer.allocate(count)
-            var position = offset
-            while (buffer.hasRemaining()) {
-                val read = channel.read(buffer, position)
-                if (read < 0) break
-                position += read
+    suspend fun read(offset: Long, length: Int): ByteArray =
+        withContext(io) {
+            synchronized(this@ByteSource) {
+                val count = minOf(length.toLong(), size - offset).coerceAtLeast(0).toInt()
+                val buffer = ByteBuffer.allocate(count)
+                var position = offset
+                while (buffer.hasRemaining()) {
+                    val read = channel.read(buffer, position)
+                    if (read < 0) break
+                    position += read
+                }
+                buffer.array().copyOf(buffer.position())
             }
-            buffer.array().copyOf(buffer.position())
         }
-    }
 
     override fun close() {
         channel.close()

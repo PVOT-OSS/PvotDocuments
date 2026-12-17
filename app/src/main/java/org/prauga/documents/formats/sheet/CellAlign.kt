@@ -3,6 +3,13 @@
 
 package org.prauga.documents.formats.sheet
 
-/** How a cell's text sits across its width. [Auto] is the spreadsheet default: numbers to the
- * end, text to the start. */
-enum class CellAlign { Auto, Start, Center, End }
+/**
+ * How a cell's text sits across its width. [Auto] is the spreadsheet default: numbers to the end,
+ * text to the start.
+ */
+enum class CellAlign {
+    Auto,
+    Start,
+    Center,
+    End,
+}

@@ -70,19 +70,23 @@ internal fun PdfPageOverview(
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Clear of the camera cutout and a side navigation bar in landscape, like the pages.
     val layoutDirection = LocalLayoutDirection.current
-    val sides = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
-        .only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val sides =
+        WindowInsets.displayCutout
+            .union(WindowInsets.navigationBars)
+            .only(WindowInsetsSides.Horizontal)
+            .asPaddingValues()
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(ThumbnailMinWidth),
         state = gridState,
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(
-            start = PvotSpacing.L + sides.calculateStartPadding(layoutDirection),
-            end = PvotSpacing.L + sides.calculateEndPadding(layoutDirection),
-            top = topPadding + PvotSpacing.M,
-            bottom = bottom + PvotSpacing.L,
-        ),
+        contentPadding =
+            PaddingValues(
+                start = PvotSpacing.L + sides.calculateStartPadding(layoutDirection),
+                end = PvotSpacing.L + sides.calculateEndPadding(layoutDirection),
+                top = topPadding + PvotSpacing.M,
+                bottom = bottom + PvotSpacing.L,
+            ),
         horizontalArrangement = Arrangement.spacedBy(PvotSpacing.M),
         verticalArrangement = Arrangement.spacedBy(PvotSpacing.L),
     ) {
@@ -112,23 +116,26 @@ private fun PageThumbnail(
         if (widthPx > 0) image = document.renderThumbnail(index, widthPx).asImageBitmap()
     }
     val description = stringResource(R.string.viewer_pdf_page_thumbnail, index + 1)
-    val outline = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val outline =
+        if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Column(
-        modifier = Modifier
-            .clip(PvotShapes.Small)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = description },
+        modifier =
+            Modifier.clip(PvotShapes.Small).clickable(onClick = onClick).semantics(
+                mergeDescendants = true
+            ) {
+                contentDescription = description
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PvotSpacing.XS),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(document.pageAspects[index])
-                .border(if (current) CurrentOutline else Outline, outline, PvotShapes.Small)
-                .clip(PvotShapes.Small)
-                .background(pagePaper(pageFilter != null))
-                .onSizeChanged { widthPx = it.width },
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(document.pageAspects[index])
+                    .border(if (current) CurrentOutline else Outline, outline, PvotShapes.Small)
+                    .clip(PvotShapes.Small)
+                    .background(pagePaper(pageFilter != null))
+                    .onSizeChanged { widthPx = it.width }
         ) {
             image?.let { bitmap ->
                 Canvas(Modifier.fillMaxSize()) {
@@ -144,7 +151,9 @@ private fun PageThumbnail(
         Text(
             text = stringResource(R.string.viewer_pdf_page_number, index + 1),
             style = MaterialTheme.typography.labelMedium,
-            color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color =
+                if (current) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

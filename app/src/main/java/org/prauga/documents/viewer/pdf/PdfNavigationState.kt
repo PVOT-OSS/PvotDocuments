@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Shared between the viewer's bars and [PdfView], which reports the page count, the page on
- * screen and the outline, and provides [goToPage]. */
+/**
+ * Shared between the viewer's bars and [PdfView], which reports the page count, the page on screen
+ * and the outline, and provides [goToPage].
+ */
 @Stable
 class PdfNavigationState {
     var pageCount by mutableIntStateOf(0)
@@ -23,8 +25,10 @@ class PdfNavigationState {
     var outline by mutableStateOf<List<OutlineEntry>>(emptyList())
         internal set
 
-    /** Whether the page indicator is showing: it appears while the document moves, and fades
-     * once it has been still for a moment. */
+    /**
+     * Whether the page indicator is showing: it appears while the document moves, and fades once it
+     * has been still for a moment.
+     */
     var indicatorVisible by mutableStateOf(false)
         internal set
 

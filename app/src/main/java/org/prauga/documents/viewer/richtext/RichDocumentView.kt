@@ -82,8 +82,10 @@ import org.prauga.documents.viewer.DocumentColors
 import org.prauga.documents.viewer.pdf.OpenLinkDialog
 import org.prauga.documents.viewer.pdf.isOpenableLink
 
-/** What a paragraph's text is measured against: the document's own body size in points, and the
- * on-screen size it maps to, so a 16pt heading in an 11pt document is drawn 16/11 as big. */
+/**
+ * What a paragraph's text is measured against: the document's own body size in points, and the
+ * on-screen size it maps to, so a 16pt heading in an 11pt document is drawn 16/11 as big.
+ */
 private class TextScale(val bodyPt: Float, val bodySize: TextUnit)
 
 private val LocalTextScale = compositionLocalOf { TextScale(DefaultBodyPt, TextUnit.Unspecified) }
@@ -109,12 +111,13 @@ fun RichDocumentView(document: RichDocument, topPadding: Dp, modifier: Modifier 
         SelectionContainer {
             LazyColumn(
                 modifier = modifier,
-                contentPadding = PaddingValues(
-                    top = topPadding + PvotSpacing.L,
-                    start = PvotSpacing.L,
-                    end = PvotSpacing.L,
-                    bottom = PvotSpacing.L,
-                ),
+                contentPadding =
+                    PaddingValues(
+                        top = topPadding + PvotSpacing.L,
+                        start = PvotSpacing.L,
+                        end = PvotSpacing.L,
+                        bottom = PvotSpacing.L,
+                    ),
             ) {
                 items(document.blocks) { block -> Block(block, document) }
             }
@@ -122,8 +125,10 @@ fun RichDocumentView(document: RichDocument, topPadding: Dp, modifier: Modifier 
     }
 }
 
-/** The size most of the document's body text is set in (runs without a size are at
- * [defaultPt]): the base that other sizes are scaled from. */
+/**
+ * The size most of the document's body text is set in (runs without a size are at [defaultPt]): the
+ * base that other sizes are scaled from.
+ */
 private fun bodySizePt(blocks: List<DocBlock>, defaultPt: Float): Float {
     val counts = HashMap<Float, Int>()
     for (block in blocks) {
@@ -142,13 +147,13 @@ private fun Block(block: DocBlock, document: RichDocument) {
         is DocParagraph -> Paragraph(block)
         is DocTable -> Table(block, document)
         is DocImage -> Picture(block, document)
-        DocPageBreak -> Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = PvotSpacing.M)
-                .height(dimensionResource(R.dimen.document_rule))
-                .background(MaterialTheme.colorScheme.outlineVariant)
-        )
+        DocPageBreak ->
+            Box(
+                Modifier.fillMaxWidth()
+                    .padding(vertical = PvotSpacing.M)
+                    .height(dimensionResource(R.dimen.document_rule))
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
     }
 }
 
@@ -165,39 +170,67 @@ private fun Paragraph(paragraph: DocParagraph) {
     val linkColor = MaterialTheme.colorScheme.primary
     val ink = DocumentColors.ink
     val paper = DocumentColors.paper
-    val baseStyle = paragraph.heading?.let { headingStyle(it) } ?: MaterialTheme.typography.bodyLarge
-    val text = remember(paragraph, scale, background, defaultColor, linkColor, ink, paper) {
-        buildParagraphText(paragraph.runs, scale, background, defaultColor, linkColor, ink, paper, openLink)
-    }
-    val style = baseStyle.copy(
-        color = defaultColor,
-        fontWeight = if (paragraph.heading != null) FontWeight.Bold else baseStyle.fontWeight,
-        textAlign = when (paragraph.align) {
-            ParagraphAlign.Start -> TextAlign.Start
-            ParagraphAlign.Center -> TextAlign.Center
-            ParagraphAlign.End -> TextAlign.End
-            ParagraphAlign.Justify -> TextAlign.Justify
-        },
-    )
+    val baseStyle =
+        paragraph.heading?.let { headingStyle(it) } ?: MaterialTheme.typography.bodyLarge
+    val text =
+        remember(paragraph, scale, background, defaultColor, linkColor, ink, paper) {
+            buildParagraphText(
+                paragraph.runs,
+                scale,
+                background,
+                defaultColor,
+                linkColor,
+                ink,
+                paper,
+                openLink,
+            )
+        }
+    val style =
+        baseStyle.copy(
+            color = defaultColor,
+            fontWeight = if (paragraph.heading != null) FontWeight.Bold else baseStyle.fontWeight,
+            textAlign =
+                when (paragraph.align) {
+                    ParagraphAlign.Start -> TextAlign.Start
+                    ParagraphAlign.Center -> TextAlign.Center
+                    ParagraphAlign.End -> TextAlign.End
+                    ParagraphAlign.Justify -> TextAlign.Justify
+                },
+        )
     val verticalSpace = if (paragraph.heading != null) PvotSpacing.S else PvotSpacing.XS
     val list = paragraph.list
     if (list == null) {
         Text(
             text = text,
             style = style,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = PvotSpacing.L * paragraph.indentLevel, top = verticalSpace, bottom = verticalSpace),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(
+                        start = PvotSpacing.L * paragraph.indentLevel,
+                        top = verticalSpace,
+                        bottom = verticalSpace,
+                    ),
         )
     } else {
         // The marker hangs in its own column, so wrapped lines align with the item's text.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = PvotSpacing.L * list.level, top = PvotSpacing.XS / 2, bottom = PvotSpacing.XS / 2),
+            Modifier.fillMaxWidth()
+                .padding(
+                    start = PvotSpacing.L * list.level,
+                    top = PvotSpacing.XS / 2,
+                    bottom = PvotSpacing.XS / 2,
+                )
         ) {
-            Text(text = list.label, style = style.copy(textAlign = TextAlign.End), modifier = Modifier.width(ListMarkerWidth))
-            Text(text = text, style = style, modifier = Modifier.weight(1f).padding(start = PvotSpacing.S))
+            Text(
+                text = list.label,
+                style = style.copy(textAlign = TextAlign.End),
+                modifier = Modifier.width(ListMarkerWidth),
+            )
+            Text(
+                text = text,
+                style = style,
+                modifier = Modifier.weight(1f).padding(start = PvotSpacing.S),
+            )
         }
     }
 }
@@ -206,13 +239,14 @@ private val ListMarkerWidth: Dp
     @Composable get() = dimensionResource(R.dimen.document_list_marker_width)
 
 @Composable
-private fun headingStyle(level: Int): TextStyle = when (level) {
-    1 -> MaterialTheme.typography.headlineMedium
-    2 -> MaterialTheme.typography.headlineSmall
-    3 -> MaterialTheme.typography.titleLarge
-    4 -> MaterialTheme.typography.titleMedium
-    else -> MaterialTheme.typography.titleSmall
-}
+private fun headingStyle(level: Int): TextStyle =
+    when (level) {
+        1 -> MaterialTheme.typography.headlineMedium
+        2 -> MaterialTheme.typography.headlineSmall
+        3 -> MaterialTheme.typography.titleLarge
+        4 -> MaterialTheme.typography.titleMedium
+        else -> MaterialTheme.typography.titleSmall
+    }
 
 private fun buildParagraphText(
     runs: List<TextRun>,
@@ -227,33 +261,52 @@ private fun buildParagraphText(
     for (run in runs) {
         val s = run.style
         val highlight = s.highlight?.let { Color(it) }
-        val span = SpanStyle(
-            fontWeight = if (s.bold) FontWeight.Bold else null,
-            fontStyle = if (s.italic) FontStyle.Italic else null,
-            textDecoration = when {
-                s.underline && s.strike -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
-                s.underline -> TextDecoration.Underline
-                s.strike -> TextDecoration.LineThrough
-                else -> null
-            },
-            color = when {
-                s.link != null && s.color == null -> linkColor
-                else -> readableColor(s.color?.let { Color(it) }, highlight ?: background, defaultColor, ink, paper)
-            },
-            background = highlight ?: Color.Unspecified,
-            fontSize = s.sizePt?.takeIf { scale.bodySize != TextUnit.Unspecified }?.let {
-                scale.bodySize * (it / scale.bodyPt).coerceIn(MinScale, MaxScale)
-            } ?: TextUnit.Unspecified,
-            baselineShift = when (s.position) {
-                TextPosition.Superscript -> BaselineShift.Superscript
-                TextPosition.Subscript -> BaselineShift.Subscript
-                TextPosition.Normal -> null
-            },
-            fontFamily = if (s.monospace) FontFamily.Monospace else null,
-        )
+        val span =
+            SpanStyle(
+                fontWeight = if (s.bold) FontWeight.Bold else null,
+                fontStyle = if (s.italic) FontStyle.Italic else null,
+                textDecoration =
+                    when {
+                        s.underline && s.strike ->
+                            TextDecoration.combine(
+                                listOf(TextDecoration.Underline, TextDecoration.LineThrough)
+                            )
+                        s.underline -> TextDecoration.Underline
+                        s.strike -> TextDecoration.LineThrough
+                        else -> null
+                    },
+                color =
+                    when {
+                        s.link != null && s.color == null -> linkColor
+                        else ->
+                            readableColor(
+                                s.color?.let { Color(it) },
+                                highlight ?: background,
+                                defaultColor,
+                                ink,
+                                paper,
+                            )
+                    },
+                background = highlight ?: Color.Unspecified,
+                fontSize =
+                    s.sizePt
+                        ?.takeIf { scale.bodySize != TextUnit.Unspecified }
+                        ?.let {
+                            scale.bodySize * (it / scale.bodyPt).coerceIn(MinScale, MaxScale)
+                        } ?: TextUnit.Unspecified,
+                baselineShift =
+                    when (s.position) {
+                        TextPosition.Superscript -> BaselineShift.Superscript
+                        TextPosition.Subscript -> BaselineShift.Subscript
+                        TextPosition.Normal -> null
+                    },
+                fontFamily = if (s.monospace) FontFamily.Monospace else null,
+            )
         val link = s.link?.takeIf(::isOpenableLink)
         if (link != null) {
-            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) { append(run.text) }
+            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) {
+                append(run.text)
+            }
         } else if (s.position != TextPosition.Normal) {
             withStyle(span.copy(fontSize = SmallPositionSize)) { append(run.text) }
         } else {
@@ -266,8 +319,16 @@ private const val MinScale = 0.6f
 private const val MaxScale = 3f
 private val SmallPositionSize = 0.75.em
 
-/** Documents written on white paper often spell out black text, which would vanish on a dark theme. */
-private fun readableColor(own: Color?, behind: Color, default: Color, ink: Color, paper: Color): Color {
+/**
+ * Documents written on white paper often spell out black text, which would vanish on a dark theme.
+ */
+private fun readableColor(
+    own: Color?,
+    behind: Color,
+    default: Color,
+    ink: Color,
+    paper: Color,
+): Color {
     if (own != null && contrast(own, behind) >= MinContrast) return own
     if (behind == Color.Unspecified || contrast(default, behind) >= MinContrast) return default
     return if (behind.luminance() > 0.5f) ink else paper
@@ -290,22 +351,26 @@ private fun Table(table: DocTable, document: RichDocument) {
         // table scrolls sideways.
         val columnWidth = maxOf(maxWidth / columns, MinColumnWidth)
         Column(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .border(dimensionResource(R.dimen.document_rule), grid),
+            Modifier.horizontalScroll(rememberScrollState())
+                .border(dimensionResource(R.dimen.document_rule), grid)
         ) {
             for (row in table.rows) {
                 Row(Modifier.height(IntrinsicSize.Min)) {
                     for (cell in row) {
                         Box(
-                            Modifier
-                                .width(columnWidth * cell.colSpan)
+                            Modifier.width(columnWidth * cell.colSpan)
                                 .fillMaxHeight()
-                                .then(if (cell.fill != null && !cell.covered) Modifier.background(Color(cell.fill)) else Modifier)
+                                .then(
+                                    if (cell.fill != null && !cell.covered)
+                                        Modifier.background(Color(cell.fill))
+                                    else Modifier
+                                )
                                 .border(dimensionResource(R.dimen.document_grid_line), grid)
-                                .padding(PvotSpacing.S),
+                                .padding(PvotSpacing.S)
                         ) {
-                            CompositionLocalProvider(LocalCellFill provides cell.fill?.let { Color(it) }) {
+                            CompositionLocalProvider(
+                                LocalCellFill provides cell.fill?.let { Color(it) }
+                            ) {
                                 Column(verticalArrangement = Arrangement.Top) {
                                     for (block in cell.blocks) Block(block, document)
                                 }
@@ -321,31 +386,49 @@ private fun Table(table: DocTable, document: RichDocument) {
 private val MinColumnWidth: Dp
     @Composable get() = dimensionResource(R.dimen.document_table_min_column_width)
 
-/** A picture, read from the document when it comes into view and decoded at screen width. Shown
- * at its intended size when that fits, otherwise scaled down to the width. */
+/**
+ * A picture, read from the document when it comes into view and decoded at screen width. Shown at
+ * its intended size when that fits, otherwise scaled down to the width.
+ */
 @Composable
 private fun Picture(image: DocImage, document: RichDocument) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = PvotSpacing.S), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(vertical = PvotSpacing.S),
+        contentAlignment = Alignment.Center,
+    ) {
         val maxWidthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
-        val bitmap by produceState<ImageBitmap?>(null, image, document) {
-            value = withContext(Dispatchers.IO) { document.image(image.path, maxWidthPx)?.asImageBitmap() }
-        }
+        val bitmap by
+            produceState<ImageBitmap?>(null, image, document) {
+                value =
+                    withContext(Dispatchers.IO) {
+                        document.image(image.path, maxWidthPx)?.asImageBitmap()
+                    }
+            }
         val intendedWidth = image.widthPt?.let { (it * PtToDp).dp }
         val width = intendedWidth?.coerceAtMost(maxWidth) ?: maxWidth
-        val aspect = image.widthPt?.let { w -> image.heightPt?.takeIf { it > 0f }?.let { w / it } }
-            ?: bitmap?.let { it.width.toFloat() / it.height }
-            ?: DefaultImageAspect
+        val aspect =
+            image.widthPt?.let { w -> image.heightPt?.takeIf { it > 0f }?.let { w / it } }
+                ?: bitmap?.let { it.width.toFloat() / it.height }
+                ?: DefaultImageAspect
         val description = image.description
         val current = bitmap
-        val box = Modifier
-            .widthIn(max = width)
-            .fillMaxWidth()
-            .aspectRatio(aspect)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+        val box =
+            Modifier.widthIn(max = width)
+                .fillMaxWidth()
+                .aspectRatio(aspect)
+                .then(
+                    if (description != null) Modifier.semantics { contentDescription = description }
+                    else Modifier
+                )
         if (current == null) {
             Box(box.background(MaterialTheme.colorScheme.surfaceVariant, PvotShapes.Small))
         } else {
-            Image(bitmap = current, contentDescription = description, contentScale = ContentScale.Fit, modifier = box)
+            Image(
+                bitmap = current,
+                contentDescription = description,
+                contentScale = ContentScale.Fit,
+                modifier = box,
+            )
         }
     }
 }

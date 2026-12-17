@@ -11,6 +11,9 @@ import android.net.Uri
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,13 +29,12 @@ import org.prauga.documents.common.coroutines.ApplicationScope
 import org.prauga.documents.common.coroutines.IoDispatcher
 import org.prauga.documents.common.preferences.DocumentsPreferences
 import timber.log.Timber
-import java.io.File
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** [library] is null until the preferences file has been read. */
 @Singleton
-class LibraryRepository @Inject constructor(
+class LibraryRepository
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     private val preferences: DocumentsPreferences,
     @ApplicationScope private val scope: CoroutineScope,
@@ -48,19 +50,34 @@ class LibraryRepository @Inject constructor(
 
     /** Stores [treeUri] only if a persisted permission on it could be taken. */
     fun addFolder(treeUri: Uri) = write { stored, current ->
-        val granted = withContext(io) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(treeUri, FolderPermissionFlags)
-            }.onFailure { Timber.w("Could not keep a folder permission: %s", it.javaClass.name) }.isSuccess
-        }
-        if (granted) stored.edit { putStringSet(KeyFolders, current.folderUris + treeUri.toString()) }
+        val granted =
+            withContext(io) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        treeUri,
+                        FolderPermissionFlags,
+                    )
+                }
+                    .onFailure {
+                        Timber.w("Could not keep a folder permission: %s", it.javaClass.name)
+                    }
+                    .isSuccess
+            }
+        if (granted)
+            stored.edit { putStringSet(KeyFolders, current.folderUris + treeUri.toString()) }
     }
 
     fun removeFolder(treeUri: Uri) = write { stored, current ->
         withContext(io) {
             runCatching {
-                context.contentResolver.releasePersistableUriPermission(treeUri, FolderPermissionFlags)
-            }.onFailure { Timber.w("Could not release a folder permission: %s", it.javaClass.name) }
+                context.contentResolver.releasePersistableUriPermission(
+                    treeUri,
+                    FolderPermissionFlags,
+                )
+            }
+                .onFailure {
+                    Timber.w("Could not release a folder permission: %s", it.javaClass.name)
+                }
         }
         stored.edit { putStringSet(KeyFolders, current.folderUris - treeUri.toString()) }
     }
@@ -72,14 +89,17 @@ class LibraryRepository @Inject constructor(
      * on name and size, since they only differ when their content does.
      */
     fun addRecentDocument(entry: DocumentEntry) = write { stored, current ->
-        val superseded = current.recentDocuments.filter {
-            it.uri == entry.uri || (
-                it.name == entry.name &&
-                    it.sizeBytes == entry.sizeBytes &&
-                    !(it.uri.scheme == "file" && entry.uri.scheme == "file")
-                )
-        }.toSet()
-        val updated = (listOf(entry) + (current.recentDocuments - superseded)).take(MaxRecentDocuments)
+        val superseded =
+            current.recentDocuments
+                .filter {
+                    it.uri == entry.uri ||
+                        (it.name == entry.name &&
+                            it.sizeBytes == entry.sizeBytes &&
+                            !(it.uri.scheme == "file" && entry.uri.scheme == "file"))
+                }
+                .toSet()
+        val updated =
+            (listOf(entry) + (current.recentDocuments - superseded)).take(MaxRecentDocuments)
         stored.edit { putString(KeyRecent, encodeDocuments(updated)) }
     }
 
@@ -106,17 +126,19 @@ class LibraryRepository @Inject constructor(
         }
     }
 
-    private suspend fun read(stored: SharedPreferences): Library = withContext(io) {
-        Library(
-            folderUris = stored.getStringSet(KeyFolders, emptySet()).orEmpty(),
-            // A file:// entry outside the app's own storage could never be read; older builds
-            // recorded some from other apps' "Open with".
-            recentDocuments = decodeDocuments(stored.getString(KeyRecent, null)).filter {
-                it.uri.scheme != "file" || isOwnFile(context, File(it.uri.path.orEmpty()))
-            },
-            trashedDocuments = decodeTrashed(stored.getString(KeyTrash, null)),
-        )
-    }
+    private suspend fun read(stored: SharedPreferences): Library =
+        withContext(io) {
+            Library(
+                folderUris = stored.getStringSet(KeyFolders, emptySet()).orEmpty(),
+                // A file:// entry outside the app's own storage could never be read; older builds
+                // recorded some from other apps' "Open with".
+                recentDocuments =
+                    decodeDocuments(stored.getString(KeyRecent, null)).filter {
+                        it.uri.scheme != "file" || isOwnFile(context, File(it.uri.path.orEmpty()))
+                    },
+                trashedDocuments = decodeTrashed(stored.getString(KeyTrash, null)),
+            )
+        }
 
     private companion object {
         const val KeyFolders = "folder_uris"
@@ -136,13 +158,14 @@ private fun JSONObject.putDocumentEntry(entry: DocumentEntry): JSONObject = appl
     put("lastModified", entry.lastModified)
 }
 
-private fun JSONObject.getDocumentEntry(): DocumentEntry = DocumentEntry(
-    uri = getString("uri").toUri(),
-    name = getString("name"),
-    mimeType = getString("mimeType"),
-    sizeBytes = getLong("sizeBytes"),
-    lastModified = getLong("lastModified"),
-)
+private fun JSONObject.getDocumentEntry(): DocumentEntry =
+    DocumentEntry(
+        uri = getString("uri").toUri(),
+        name = getString("name"),
+        mimeType = getString("mimeType"),
+        sizeBytes = getLong("sizeBytes"),
+        lastModified = getLong("lastModified"),
+    )
 
 private fun encodeDocuments(entries: List<DocumentEntry>): String {
     val array = JSONArray()
@@ -153,9 +176,10 @@ private fun encodeDocuments(entries: List<DocumentEntry>): String {
 private fun decodeDocuments(json: String?): List<DocumentEntry> {
     if (json.isNullOrBlank()) return emptyList()
     return runCatching {
-        val array = JSONArray(json)
-        List(array.length()) { array.getJSONObject(it).getDocumentEntry() }
-    }.onFailure { Timber.w("Dropping unreadable recent documents: %s", it.javaClass.name) }
+            val array = JSONArray(json)
+            List(array.length()) { array.getJSONObject(it).getDocumentEntry() }
+        }
+        .onFailure { Timber.w("Dropping unreadable recent documents: %s", it.javaClass.name) }
         .getOrDefault(emptyList())
 }
 
@@ -175,15 +199,16 @@ private fun encodeTrashed(entries: List<TrashedDocument>): String {
 private fun decodeTrashed(json: String?): List<TrashedDocument> {
     if (json.isNullOrBlank()) return emptyList()
     return runCatching {
-        val array = JSONArray(json)
-        List(array.length()) { index ->
-            val item = array.getJSONObject(index)
-            TrashedDocument(
-                document = item.getDocumentEntry(),
-                folderTreeUri = item.getString("folderTreeUri").toUri(),
-                deletedAt = item.getLong("deletedAt"),
-            )
+            val array = JSONArray(json)
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                TrashedDocument(
+                    document = item.getDocumentEntry(),
+                    folderTreeUri = item.getString("folderTreeUri").toUri(),
+                    deletedAt = item.getLong("deletedAt"),
+                )
+            }
         }
-    }.onFailure { Timber.w("Dropping unreadable trash entries: %s", it.javaClass.name) }
+        .onFailure { Timber.w("Dropping unreadable trash entries: %s", it.javaClass.name) }
         .getOrDefault(emptyList())
 }

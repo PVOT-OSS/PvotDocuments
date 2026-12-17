@@ -100,21 +100,25 @@ private fun DocumentViewerContent(
     // Collected rather than keyed on the notice: clearing it would change the key and cancel the
     // effect before the snackbar had shown.
     LaunchedEffect(pdfSelection) {
-        snapshotFlow { pdfSelection.notice }.filterNotNull().collect { notice ->
-            pdfSelection.notice = null
-            snackbar.showSnackbar(notice)
+        snapshotFlow { pdfSelection.notice }
+            .filterNotNull()
+            .collect { notice ->
+                pdfSelection.notice = null
+                snackbar.showSnackbar(notice)
+            }
+    }
+    val onPositionChange by
+        rememberUpdatedState<(ReadingPosition) -> Unit> {
+            onEvent(DocumentViewerEvent.ReadingPositionChanged(it))
         }
-    }
-    val onPositionChange by rememberUpdatedState<(ReadingPosition) -> Unit> {
-        onEvent(DocumentViewerEvent.ReadingPositionChanged(it))
-    }
-    val pdfReading = remember(viewer.initialPosition, viewer.darkPdfPages) {
-        PdfReadingSettings(
-            initialPosition = viewer.initialPosition,
-            onPositionChange = { onPositionChange(it) },
-            pageFilter = if (viewer.darkPdfPages) DarkPageFilter else null,
-        )
-    }
+    val pdfReading =
+        remember(viewer.initialPosition, viewer.darkPdfPages) {
+            PdfReadingSettings(
+                initialPosition = viewer.initialPosition,
+                onPositionChange = { onPositionChange(it) },
+                pageFilter = if (viewer.darkPdfPages) DarkPageFilter else null,
+            )
+        }
     var showGoToPage by remember { mutableStateOf(false) }
     var showContents by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
@@ -144,26 +148,26 @@ private fun DocumentViewerContent(
                     PvotTopBarAction(
                         icon = painterResource(R.drawable.ic_list),
                         contentDescription = stringResource(R.string.viewer_pdf_contents),
-                        onClick = { showContents = true }
+                        onClick = { showContents = true },
                     )
                 }
                 if (viewer.format != ViewerFormat.Pdf) {
                     PvotTopBarAction(
                         icon = painterResource(R.drawable.ic_external_link),
                         contentDescription = stringResource(R.string.viewer_open_elsewhere),
-                        onClick = openInAnotherApp
+                        onClick = openInAnotherApp,
                     )
                 }
                 if (pdfToolsShown) {
                     PvotTopBarAction(
                         icon = painterResource(R.drawable.ic_search),
                         contentDescription = stringResource(R.string.viewer_pdf_search),
-                        onClick = pdfSearch::open
+                        onClick = pdfSearch::open,
                     )
                     PvotTopBarAction(
                         icon = painterResource(R.drawable.ic_more),
                         contentDescription = stringResource(R.string.viewer_pdf_more),
-                        onClick = { showOptions = true }
+                        onClick = { showOptions = true },
                     )
                 }
             }
@@ -173,60 +177,76 @@ private fun DocumentViewerContent(
             // The page indicator, the selection actions and the search bar share the bottom:
             // search wins, then a selection, then the indicator.
             AnimatedVisibility(
-                visible = !pdfSearch.active && !pdfSelection.active && !pdfNavigation.overviewOpen &&
-                    pdfNavigation.indicatorVisible && pdfNavigation.pageCount > 1,
+                visible =
+                    !pdfSearch.active &&
+                        !pdfSelection.active &&
+                        !pdfNavigation.overviewOpen &&
+                        pdfNavigation.indicatorVisible &&
+                        pdfNavigation.pageCount > 1,
                 enter = fadeIn(tween(PvotDurations.Short)),
-                exit = fadeOut(tween(PvotDurations.Medium))
+                exit = fadeOut(tween(PvotDurations.Medium)),
             ) {
                 PdfPageIndicator(pdfNavigation, onClick = { showGoToPage = true })
             }
             AnimatedVisibility(
                 visible = pdfSelection.active && !pdfSearch.active && !pdfNavigation.overviewOpen,
-                enter = fadeIn(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) +
-                    slideInVertically(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) { it / 2 },
-                exit = fadeOut(tween(PvotDurations.Short)) +
-                    slideOutVertically(tween(PvotDurations.Short)) { it / 2 }
+                enter =
+                    fadeIn(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) +
+                        slideInVertically(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) {
+                            it / 2
+                        },
+                exit =
+                    fadeOut(tween(PvotDurations.Short)) +
+                        slideOutVertically(tween(PvotDurations.Short)) { it / 2 },
             ) {
                 PdfSelectionBar(pdfSelection)
             }
             AnimatedVisibility(
                 visible = pdfSearch.active,
-                enter = fadeIn(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) +
-                    slideInVertically(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) { it / 2 },
-                exit = fadeOut(tween(PvotDurations.Short)) +
-                    slideOutVertically(tween(PvotDurations.Short)) { it / 2 }
+                enter =
+                    fadeIn(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) +
+                        slideInVertically(tween(PvotDurations.Medium, easing = PvotMotion.Settle)) {
+                            it / 2
+                        },
+                exit =
+                    fadeOut(tween(PvotDurations.Short)) +
+                        slideOutVertically(tween(PvotDurations.Short)) { it / 2 },
             ) {
                 PdfSearchBar(pdfSearch)
             }
-        }
+        },
     ) { padding ->
         val topPadding = padding.calculateTopPadding()
         val stateModifier = Modifier.fillMaxSize().padding(top = topPadding)
         when (val content = viewer.content) {
-            ViewerContentState.Loading -> Box(stateModifier, contentAlignment = Alignment.Center) {
-                PvotLoadingContent()
-            }
-            is ViewerContentState.NeedsPassword -> PdfPasswordPrompt(
-                wrongPassword = content.wrongPassword,
-                attempt = content.attempt,
-                onSubmit = { onEvent(DocumentViewerEvent.SubmitPassword(it)) },
-                modifier = stateModifier,
-            )
-            ViewerContentState.Failed -> Box(stateModifier, contentAlignment = Alignment.Center) {
-                PvotErrorContent(
-                    title = stringResource(R.string.viewer_read_failed),
-                    message = stringResource(R.string.viewer_read_failed_message),
-                    onRetry = { onEvent(DocumentViewerEvent.Retry) },
+            ViewerContentState.Loading ->
+                Box(stateModifier, contentAlignment = Alignment.Center) {
+                    PvotLoadingContent()
+                }
+            is ViewerContentState.NeedsPassword ->
+                PdfPasswordPrompt(
+                    wrongPassword = content.wrongPassword,
+                    attempt = content.attempt,
+                    onSubmit = { onEvent(DocumentViewerEvent.SubmitPassword(it)) },
+                    modifier = stateModifier,
                 )
-            }
-            is ViewerContentState.Ready -> ViewerBody(
-                content = content.content,
-                topPadding = topPadding,
-                pdfSearch = pdfSearch,
-                pdfNavigation = pdfNavigation,
-                pdfReading = pdfReading,
-                pdfSelection = pdfSelection,
-            )
+            ViewerContentState.Failed ->
+                Box(stateModifier, contentAlignment = Alignment.Center) {
+                    PvotErrorContent(
+                        title = stringResource(R.string.viewer_read_failed),
+                        message = stringResource(R.string.viewer_read_failed_message),
+                        onRetry = { onEvent(DocumentViewerEvent.Retry) },
+                    )
+                }
+            is ViewerContentState.Ready ->
+                ViewerBody(
+                    content = content.content,
+                    topPadding = topPadding,
+                    pdfSearch = pdfSearch,
+                    pdfNavigation = pdfNavigation,
+                    pdfReading = pdfReading,
+                    pdfSelection = pdfSelection,
+                )
         }
     }
 }
@@ -242,33 +262,40 @@ private fun ViewerBody(
 ) {
     val modifier = Modifier.fillMaxSize()
     when (content) {
-        is ViewerContent.Pdf -> PdfView(
-            document = content.document,
-            topPadding = topPadding,
-            search = pdfSearch,
-            navigation = pdfNavigation,
-            reading = pdfReading,
-            selection = pdfSelection,
-            modifier = modifier,
-        )
+        is ViewerContent.Pdf ->
+            PdfView(
+                document = content.document,
+                topPadding = topPadding,
+                search = pdfSearch,
+                navigation = pdfNavigation,
+                reading = pdfReading,
+                selection = pdfSelection,
+                modifier = modifier,
+            )
         is ViewerContent.Spreadsheet -> SpreadsheetView(content.workbook, topPadding, modifier)
-        is ViewerContent.Slides -> SlidesView(content.presentation, topPadding, pdfNavigation, modifier)
+        is ViewerContent.Slides ->
+            SlidesView(content.presentation, topPadding, pdfNavigation, modifier)
         is ViewerContent.RichText -> RichDocumentView(content.document, topPadding, modifier)
         is ViewerContent.Csv -> CsvSheetView(content.rows, topPadding, modifier)
-        is ViewerContent.Markdown -> MarkdownView(text = content.text, topPadding = topPadding, modifier = modifier)
-        is ViewerContent.Html -> HtmlView(html = content.html, topPadding = topPadding, modifier = modifier)
+        is ViewerContent.Markdown ->
+            MarkdownView(text = content.text, topPadding = topPadding, modifier = modifier)
+        is ViewerContent.Html ->
+            HtmlView(html = content.html, topPadding = topPadding, modifier = modifier)
         is ViewerContent.Bytes -> BytesView(content.source, content.mimeType, topPadding, modifier)
-        is ViewerContent.Text -> SelectionContainer {
-            Text(
-                text = content.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontFamily = if (content.monospace) FontFamily.Monospace else FontFamily.Default,
-                modifier = modifier
-                    .padding(top = topPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(PvotSpacing.L)
-            )
-        }
+        is ViewerContent.Text ->
+            SelectionContainer {
+                Text(
+                    text = content.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontFamily =
+                        if (content.monospace) FontFamily.Monospace else FontFamily.Default,
+                    modifier =
+                        modifier
+                            .padding(top = topPadding)
+                            .verticalScroll(rememberScrollState())
+                            .padding(PvotSpacing.L),
+                )
+            }
     }
 }

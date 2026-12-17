@@ -11,14 +11,23 @@ class ViewerFormatTest {
     @Test
     fun prefersTheExtensionOverAGenericMimeType() {
         assertEquals(ViewerFormat.Pdf, viewerFormat("Report.PDF", "application/octet-stream"))
-        assertEquals(ViewerFormat.Spreadsheet, viewerFormat("budget.xlsm", "application/octet-stream"))
+        assertEquals(
+            ViewerFormat.Spreadsheet,
+            viewerFormat("budget.xlsm", "application/octet-stream"),
+        )
         assertEquals(ViewerFormat.Slides, viewerFormat("deck.odp", ""))
         assertEquals(ViewerFormat.Code, viewerFormat("Main.kt", "text/plain"))
     }
 
     @Test
     fun fallsBackToTheMimeType() {
-        assertEquals(ViewerFormat.Docx, viewerFormat("download", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        assertEquals(
+            ViewerFormat.Docx,
+            viewerFormat(
+                "download",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+        )
         assertEquals(ViewerFormat.Csv, viewerFormat("export", "application/csv"))
         assertEquals(ViewerFormat.PlainText, viewerFormat("notes", "text/x-unknown"))
     }

@@ -55,25 +55,26 @@ fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
     val hasMatches = state.matchCount > 0
     val glassStyle = PvotGlassDefaults.materialStyle(PvotGlassMaterial.Thick)
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .onSizeChanged { state.barHeightPx = it.height }
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-            .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .onSizeChanged { state.barHeightPx = it.height }
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M),
         horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A capsule of Thick glass rather than PvotCapsule's Regular: the page behind is usually
         // white, and through the thinner tint the query and icons washed out against it.
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .pvotGlassSurface(
-                    backdrop = LocalPvotGlassBackdrop.current,
-                    style = glassStyle,
-                    role = null,
-                )
-                .padding(BarPadding),
+            modifier =
+                Modifier.weight(1f)
+                    .pvotGlassSurface(
+                        backdrop = LocalPvotGlassBackdrop.current,
+                        style = glassStyle,
+                        role = null,
+                    )
+                    .padding(BarPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PvotTextField(
@@ -81,29 +82,40 @@ fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
                 onValueChange = { state.query = it },
                 modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 placeholder = stringResource(R.string.viewer_pdf_search_placeholder),
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                leadingIcon = {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+                },
                 singleLine = true,
                 shape = PvotShapes.Pill,
                 // The capsule is the field's surface; a second fill and focus ring inside the glass
                 // would just box the text in.
-                colors = PvotTextFieldDefaults.colors(
-                    MaterialTheme.colorScheme,
-                    containerColor = Color.Transparent,
-                    focusedBorderColor = Color.Transparent,
-                ),
+                colors =
+                    PvotTextFieldDefaults.colors(
+                        MaterialTheme.colorScheme,
+                        containerColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent,
+                    ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                    state.step(1)
-                }),
+                keyboardActions =
+                    KeyboardActions(
+                        onSearch = {
+                            keyboard?.hide()
+                            state.step(1)
+                        }
+                    ),
             )
             if (state.query.isNotBlank()) {
                 Text(
-                    text = if (hasMatches) {
-                        stringResource(R.string.viewer_pdf_search_count, state.currentMatch + 1, state.matchCount)
-                    } else {
-                        stringResource(R.string.viewer_pdf_search_none)
-                    },
+                    text =
+                        if (hasMatches) {
+                            stringResource(
+                                R.string.viewer_pdf_search_count,
+                                state.currentMatch + 1,
+                                state.matchCount,
+                            )
+                        } else {
+                            stringResource(R.string.viewer_pdf_search_none)
+                        },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -3,8 +3,10 @@
 
 package org.prauga.documents.formats.sheet
 
-/** Past this many cells a workbook stops loading: each cell is an object in memory, and a phone has
- * far less of it than the desktop the sheet was made on. */
+/**
+ * Past this many cells a workbook stops loading: each cell is an object in memory, and a phone has
+ * far less of it than the desktop the sheet was made on.
+ */
 const val MaxCells = 2_000_000
 
 /** Excel's default column width, in characters, when a sheet doesn't say. */
@@ -36,20 +38,25 @@ internal fun columnOf(ref: String): Int {
 
 /** Zero-based row of a cell reference like "AB12", or -1. */
 internal fun rowOf(ref: String): Int =
-    ref.dropWhile { it.isLetter() || it == '$' }.filter { it.isDigit() }.toIntOrNull()?.minus(1) ?: -1
+    ref.dropWhile { it.isLetter() || it == '$' }.filter { it.isDigit() }.toIntOrNull()?.minus(1)
+        ?: -1
 
 /** "A1:C3" as a range, or null. */
 internal fun parseRange(ref: String): CellRange? {
     val parts = ref.replace("$", "").split(':')
     if (parts.size != 2) return null
-    val r1 = rowOf(parts[0]); val c1 = columnOf(parts[0])
-    val r2 = rowOf(parts[1]); val c2 = columnOf(parts[1])
+    val r1 = rowOf(parts[0])
+    val c1 = columnOf(parts[0])
+    val r2 = rowOf(parts[1])
+    val c2 = columnOf(parts[1])
     if (r1 < 0 || c1 < 0 || r2 < 0 || c2 < 0) return null
     return CellRange(minOf(r1, r2), minOf(c1, c2), maxOf(r1, r2), maxOf(c1, c2))
 }
 
-/** A [Sheet] from parsed rows, trimmed to the cells that hold text or a fill, and with merges and
- * hidden rows kept only inside that area. */
+/**
+ * A [Sheet] from parsed rows, trimmed to the cells that hold text or a fill, and with merges and
+ * hidden rows kept only inside that area.
+ */
 internal fun buildSheet(
     name: String,
     rows: List<SheetRow>,
@@ -63,9 +70,12 @@ internal fun buildSheet(
     var lastCol = -1
     val kept = ArrayList<SheetRow>(rows.size)
     for (row in rows) {
-        val cells = row.cells.filter { it.text.isNotEmpty() || styles.getOrNull(it.style)?.fill != null }
+        val cells =
+            row.cells.filter { it.text.isNotEmpty() || styles.getOrNull(it.style)?.fill != null }
         if (cells.isEmpty()) continue
-        kept.add(if (cells.size == row.cells.size) row else SheetRow(row.index, cells, row.heightPt))
+        kept.add(
+            if (cells.size == row.cells.size) row else SheetRow(row.index, cells, row.heightPt)
+        )
         lastRow = maxOf(lastRow, row.index)
         lastCol = maxOf(lastCol, cells.last().col)
     }
@@ -86,6 +96,8 @@ internal fun buildSheet(
     )
 }
 
-/** How far a merge starting inside the used area may widen it: a title merged across the page
- * should show in full, but not drag in a thousand empty columns. */
+/**
+ * How far a merge starting inside the used area may widen it: a title merged across the page should
+ * show in full, but not drag in a thousand empty columns.
+ */
 private const val MergeOverhang = 32

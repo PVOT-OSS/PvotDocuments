@@ -46,25 +46,31 @@ import org.prauga.documents.R
 
 /** Thick glass for the same reason as [PdfSearchBar]: it sits over white pages. */
 @Composable
-fun PdfPageIndicator(state: PdfNavigationState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PdfPageIndicator(
+    state: PdfNavigationState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val page = state.currentPage + 1
-    val description = stringResource(R.string.viewer_pdf_page_indicator_description, page, state.pageCount)
+    val description =
+        stringResource(R.string.viewer_pdf_page_indicator_description, page, state.pageCount)
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(PvotSpacing.M),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(PvotSpacing.M),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .pvotGlassSurface(
-                    backdrop = LocalPvotGlassBackdrop.current,
-                    style = PvotGlassDefaults.materialStyle(PvotGlassMaterial.Thick),
-                    onClick = onClick,
-                )
-                .semantics { contentDescription = description }
-                .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.S),
+            modifier =
+                Modifier.pvotGlassSurface(
+                        backdrop = LocalPvotGlassBackdrop.current,
+                        style = PvotGlassDefaults.materialStyle(PvotGlassMaterial.Thick),
+                        onClick = onClick,
+                    )
+                    .semantics { contentDescription = description }
+                    .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.S)
         ) {
             Text(
                 text = stringResource(R.string.viewer_pdf_page_indicator, page, state.pageCount),
@@ -98,7 +104,8 @@ fun GoToPageDialog(state: PdfNavigationState, onDismiss: () -> Unit) {
                 onValueChange = { new -> text = new.filter(Char::isDigit).take(MaxPageDigits) },
                 placeholder = stringResource(R.string.viewer_pdf_go_to_hint, state.pageCount),
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardOptions =
+                    KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { go() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
@@ -131,7 +138,10 @@ fun PdfContentsSheet(state: PdfNavigationState, onDismiss: () -> Unit) {
                     state.goToPage(entry.pageIndex)
                     onDismiss()
                 },
-                modifier = Modifier.padding(start = PvotSpacing.L * entry.depth.coerceAtMost(MaxIndentLevels)),
+                modifier =
+                    Modifier.padding(
+                        start = PvotSpacing.L * entry.depth.coerceAtMost(MaxIndentLevels)
+                    ),
             )
         }
     }
@@ -171,7 +181,9 @@ fun PdfViewOptionsSheet(
         PvotSheetItem(
             title = stringResource(R.string.viewer_open_elsewhere),
             subtitle = stringResource(R.string.viewer_open_elsewhere_summary),
-            icon = { Icon(painterResource(R.drawable.ic_external_link), contentDescription = null) },
+            icon = {
+                Icon(painterResource(R.drawable.ic_external_link), contentDescription = null)
+            },
             onClick = {
                 onDismiss()
                 onOpenElsewhere()

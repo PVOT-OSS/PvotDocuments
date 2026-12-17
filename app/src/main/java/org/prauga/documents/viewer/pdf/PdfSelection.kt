@@ -28,17 +28,18 @@ import org.prauga.documents.R
 @Composable
 fun PdfSelectionBar(state: PdfSelectionState, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .onSizeChanged { state.barHeightPx = it.height }
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M)
-            .pvotGlassSurface(
-                backdrop = LocalPvotGlassBackdrop.current,
-                style = PvotGlassDefaults.materialStyle(PvotGlassMaterial.Thick),
-                role = null,
-            )
-            .padding(PvotSpacing.XS),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .onSizeChanged { state.barHeightPx = it.height }
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M)
+                .pvotGlassSurface(
+                    backdrop = LocalPvotGlassBackdrop.current,
+                    style = PvotGlassDefaults.materialStyle(PvotGlassMaterial.Thick),
+                    role = null,
+                )
+                .padding(PvotSpacing.XS),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {

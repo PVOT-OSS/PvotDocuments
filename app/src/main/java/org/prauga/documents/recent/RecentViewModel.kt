@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prauga.pvot.coreui.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,10 +28,11 @@ import org.prauga.documents.library.data.DocumentOpener
 import org.prauga.documents.library.data.DocumentsRepository
 import org.prauga.documents.library.data.LibraryRepository
 import org.prauga.documents.library.data.OpenResult
-import javax.inject.Inject
 
 @HiltViewModel
-class RecentViewModel @Inject constructor(
+class RecentViewModel
+@Inject
+constructor(
     private val libraryRepository: LibraryRepository,
     private val documentsRepository: DocumentsRepository,
     private val documentOpener: DocumentOpener,
@@ -42,20 +44,22 @@ class RecentViewModel @Inject constructor(
 
     val state: StateFlow<UiState<RecentUiState>> =
         combine(libraryRepository.library, selectedKind) { library, kind ->
-            val documents = library?.recentDocuments ?: return@combine UiState.Loading
-            val kinds = documents.map { documentKind(it.name, it.mimeType) }.distinct()
-            val selected = kind?.takeIf { it in kinds }
-            UiState.Success(
-                RecentUiState(
-                    documents = documents,
-                    kinds = kinds,
-                    selectedKind = selected,
-                    visibleDocuments = selected?.let { k ->
-                        documents.filter { documentKind(it.name, it.mimeType) == k }
-                    } ?: documents,
+                val documents = library?.recentDocuments ?: return@combine UiState.Loading
+                val kinds = documents.map { documentKind(it.name, it.mimeType) }.distinct()
+                val selected = kind?.takeIf { it in kinds }
+                UiState.Success(
+                    RecentUiState(
+                        documents = documents,
+                        kinds = kinds,
+                        selectedKind = selected,
+                        visibleDocuments =
+                            selected?.let { k ->
+                                documents.filter { documentKind(it.name, it.mimeType) == k }
+                            } ?: documents,
+                    )
                 )
-            )
-        }.stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
+            }
+            .stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
 
     fun onEvent(event: RecentEvent) {
         when (event) {
@@ -80,7 +84,9 @@ class RecentViewModel @Inject constructor(
     private fun share(document: DocumentEntry) {
         viewModelScope.launch {
             val uri = documentsRepository.readableUri(document) ?: return@launch
-            effectChannel.send(DocumentEffect.Share(listOf(SharedDocument(uri, document.mimeType, document.name))))
+            effectChannel.send(
+                DocumentEffect.Share(listOf(SharedDocument(uri, document.mimeType, document.name)))
+            )
         }
     }
 }

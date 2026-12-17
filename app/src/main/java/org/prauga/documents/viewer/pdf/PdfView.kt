@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.IntSize
 import com.prauga.pvot.designsystem.motion.PvotDurations
 import com.prauga.pvot.designsystem.motion.PvotMotion
 import com.prauga.pvot.designsystem.theme.PvotSpacing
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,11 +110,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.prauga.documents.R
 import org.prauga.documents.viewer.DocumentColors
 import org.prauga.documents.viewer.data.ReadingPosition
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
-/** Pages render lazily at list width as they scroll into view; when zoomed in, the visible part
- * of each on-screen page is re-rendered at the zoomed resolution once the gesture settles. */
+/**
+ * Pages render lazily at list width as they scroll into view; when zoomed in, the visible part of
+ * each on-screen page is re-rendered at the zoomed resolution once the gesture settles.
+ */
 @Composable
 internal fun PdfView(
     document: PdfiumDocument,
@@ -127,22 +129,23 @@ internal fun PdfView(
     // Give cached renders and decoded pages back when the system is short of memory or the app
     // goes to the background; a large scanned PDF can otherwise hold a few hundred megabytes.
     DisposableEffect(document, context) {
-        val callbacks = object : ComponentCallbacks2 {
-            // From "running low" up: memory short while in use, or the app has been left. The
-            // running levels are deprecated (newer Android sends only the hidden and background
-            // ones), but older versions still send them.
-            @Suppress("DEPRECATION")
-            override fun onTrimMemory(level: Int) {
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) document.trimMemory()
-            }
+        val callbacks =
+            object : ComponentCallbacks2 {
+                // From "running low" up: memory short while in use, or the app has been left. The
+                // running levels are deprecated (newer Android sends only the hidden and background
+                // ones), but older versions still send them.
+                @Suppress("DEPRECATION")
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) document.trimMemory()
+                }
 
-            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+                override fun onConfigurationChanged(newConfig: Configuration) = Unit
 
-            @Deprecated("Superseded by onTrimMemory")
-            override fun onLowMemory() {
-                document.trimMemory()
+                @Deprecated("Superseded by onTrimMemory")
+                override fun onLowMemory() {
+                    document.trimMemory()
+                }
             }
-        }
         context.registerComponentCallbacks(callbacks)
         onDispose { context.unregisterComponentCallbacks(callbacks) }
     }
@@ -192,20 +195,27 @@ private fun PdfContent(
     LaunchedEffect(document) {
         snapshotFlow {
             listOf(
-                zoom.scale, zoom.offsetX, zoom.offsetY,
-                listState.firstVisibleItemIndex.toFloat(), listState.firstVisibleItemScrollOffset.toFloat(),
+                zoom.scale,
+                zoom.offsetX,
+                zoom.offsetY,
+                listState.firstVisibleItemIndex.toFloat(),
+                listState.firstVisibleItemScrollOffset.toFloat(),
             )
-        }.collectLatest {
-            delay(HiResSettleMillis)
-            viewportSettled++
         }
+            .collectLatest {
+                delay(HiResSettleMillis)
+                viewportSettled++
+            }
     }
 
     // In landscape the camera cutout, and a three-button navigation bar, sit at the sides; pages
     // keep clear of them as well as the usual margin.
     val layoutDirection = LocalLayoutDirection.current
-    val sideInsets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
-        .only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val sideInsets =
+        WindowInsets.displayCutout
+            .union(WindowInsets.navigationBars)
+            .only(WindowInsetsSides.Horizontal)
+            .asPaddingValues()
     val pageStart = PvotSpacing.L + sideInsets.calculateStartPadding(layoutDirection)
     val pageEnd = PvotSpacing.L + sideInsets.calculateEndPadding(layoutDirection)
     val pageStartPx = with(density) { pageStart.toPx() }
@@ -213,12 +223,19 @@ private fun PdfContent(
     val pageGapPx = with(density) { PvotSpacing.S.toPx() }
     var scrollJob by remember { mutableStateOf<Job?>(null) }
 
-    /** Scrolls so the point at [yFraction] down page [pageIndex] lands [placeAt] of the way down
-     * the visible area (below the top bar, above the search bar when it's open), at the current
-     * zoom. With [xFraction], a zoomed-in view also pans sideways to bring that point on screen.
-     * Measured from the live layout, so the keyboard or the search bar changing the viewport
-     * doesn't throw it off. */
-    fun scrollToPagePoint(pageIndex: Int, yFraction: Float, placeAt: Float, xFraction: Float? = null) {
+    /**
+     * Scrolls so the point at [yFraction] down page [pageIndex] lands [placeAt] of the way down the
+     * visible area (below the top bar, above the search bar when it's open), at the current zoom.
+     * With [xFraction], a zoomed-in view also pans sideways to bring that point on screen. Measured
+     * from the live layout, so the keyboard or the search bar changing the viewport doesn't throw
+     * it off.
+     */
+    fun scrollToPagePoint(
+        pageIndex: Int,
+        yFraction: Float,
+        placeAt: Float,
+        xFraction: Float? = null,
+    ) {
         scrollJob?.cancel()
         scrollJob = scope.launch {
             if (listState.layoutInfo.visibleItemsInfo.none { it.index == pageIndex }) {
@@ -231,7 +248,8 @@ private fun PdfContent(
             val pageWidth = width - pageStartPx - pageEndPx
             // List coordinates: from the top-left of the list's own (unzoomed) box.
             val pointY = item.offset - info.viewportStartOffset + yFraction * item.size
-            // Screen = (list - centre) * scale + centre + offset; graphicsLayer zooms about the centre.
+            // Screen = (list - centre) * scale + centre + offset; graphicsLayer zooms about the
+            // centre.
             val s = zoom.scale
             val visibleTop = info.beforeContentPadding.toFloat()
             // The search bar, riding on the keyboard, floats over the bottom of the list.
@@ -316,21 +334,28 @@ private fun PdfContent(
                 // The list point under the screen's centre, undoing the zoom about that centre.
                 val listY = centre - zoom.offsetY / zoom.scale
                 (items.firstOrNull { item ->
-                    val top = item.offset - info.viewportStartOffset
-                    listY >= top && listY < top + item.size + pageGapPx
-                } ?: items.first()).index
+                        val top = item.offset - info.viewportStartOffset
+                        listY >= top && listY < top + item.size + pageGapPx
+                    } ?: items.first())
+                    .index
             }
-        }.collect { navigation.currentPage = it }
+        }
+            .collect { navigation.currentPage = it }
     }
     // The indicator shows while the document moves and for a moment after, including on open.
     LaunchedEffect(navigation, document) {
         snapshotFlow {
-            listOf(listState.firstVisibleItemIndex.toFloat(), listState.firstVisibleItemScrollOffset.toFloat(), zoom.offsetY)
-        }.collectLatest {
-            navigation.indicatorVisible = true
-            delay(PageIndicatorHideMillis)
-            navigation.indicatorVisible = false
+            listOf(
+                listState.firstVisibleItemIndex.toFloat(),
+                listState.firstVisibleItemScrollOffset.toFloat(),
+                zoom.offsetY,
+            )
         }
+            .collectLatest {
+                navigation.indicatorVisible = true
+                delay(PageIndicatorHideMillis)
+                navigation.indicatorVisible = false
+            }
     }
 
     // When the width changes (rotation, split screen), pages change height, and a scroll offset
@@ -341,7 +366,13 @@ private fun PdfContent(
         var lastWidth = 0
         var anchorPage = 0
         var anchorFraction = 0f
-        snapshotFlow { Triple(listState.layoutInfo.viewportSize.width, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+        snapshotFlow {
+            Triple(
+                listState.layoutInfo.viewportSize.width,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }
             .collect { (width, index, offset) ->
                 if (width == 0) return@collect
                 if (lastWidth != 0 && width != lastWidth) {
@@ -352,15 +383,23 @@ private fun PdfContent(
                     // The old pixel offset may have carried the list past the anchor page, so go
                     // to it first; its new height is known once it has been laid out.
                     listState.scrollToItem(anchorPage)
-                    val size = withTimeoutOrNull(RestoreLayoutTimeoutMillis) {
-                        snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == anchorPage }?.size }
-                            .filterNotNull()
-                            .first()
-                    } ?: 0
+                    val size =
+                        withTimeoutOrNull(RestoreLayoutTimeoutMillis) {
+                            snapshotFlow {
+                                listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.index == anchorPage }
+                                    ?.size
+                            }
+                                .filterNotNull()
+                                .first()
+                        } ?: 0
                     listState.scrollToItem(anchorPage, (anchorFraction * size).roundToInt())
                 } else {
                     lastWidth = width
-                    val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: return@collect
+                    val size =
+                        listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index }
+                            ?.size ?: return@collect
                     anchorPage = index
                     anchorFraction = offset.toFloat() / size.coerceAtLeast(1)
                 }
@@ -371,16 +410,24 @@ private fun PdfContent(
     // position has been restored, so the first frame at page 1 can't overwrite it.
     var positionRestored by remember(document) { mutableStateOf(false) }
     LaunchedEffect(document) {
-        reading.initialPosition?.takeIf { it.page in 0 until document.pageCount }?.let { position ->
-            listState.scrollToItem(position.page)
-            // The offset is a fraction of the page's height, known once the page has been laid out.
-            val size = withTimeoutOrNull(RestoreLayoutTimeoutMillis) {
-                snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == position.page }?.size }
-                    .filterNotNull()
-                    .first()
-            } ?: 0
-            listState.scrollToItem(position.page, (position.offsetFraction * size).roundToInt())
-        }
+        reading.initialPosition
+            ?.takeIf { it.page in 0 until document.pageCount }
+            ?.let { position ->
+                listState.scrollToItem(position.page)
+                // The offset is a fraction of the page's height, known once the page has been laid
+                // out.
+                val size =
+                    withTimeoutOrNull(RestoreLayoutTimeoutMillis) {
+                        snapshotFlow {
+                            listState.layoutInfo.visibleItemsInfo
+                                .firstOrNull { it.index == position.page }
+                                ?.size
+                        }
+                            .filterNotNull()
+                            .first()
+                    } ?: 0
+                listState.scrollToItem(position.page, (position.offsetFraction * size).roundToInt())
+            }
         positionRestored = true
     }
     fun currentPosition(): ReadingPosition? {
@@ -417,14 +464,20 @@ private fun PdfContent(
         val target = if (startScale > 1.01f) 1f else DoubleTapZoom
         zoomJob?.cancel()
         zoomJob = scope.launch {
-            animate(startScale, target, animationSpec = tween(PvotDurations.Medium, easing = PvotMotion.Settle)) { value, _ ->
+            animate(
+                startScale,
+                target,
+                animationSpec = tween(PvotDurations.Medium, easing = PvotMotion.Settle),
+            ) { value, _ ->
                 // Same anchoring as a pinch: the tapped point stays under the finger.
                 val ratio = value / startScale
                 val maxX = width * (value - 1f) / 2f
                 val maxY = height * (value - 1f) / 2f
                 zoom.scale = value
-                zoom.offsetX = (fromCentre.x - (fromCentre.x - startX) * ratio).coerceIn(-maxX, maxX)
-                zoom.offsetY = (fromCentre.y - (fromCentre.y - startY) * ratio).coerceIn(-maxY, maxY)
+                zoom.offsetX =
+                    (fromCentre.x - (fromCentre.x - startX) * ratio).coerceIn(-maxX, maxX)
+                zoom.offsetY =
+                    (fromCentre.y - (fromCentre.y - startY) * ratio).coerceIn(-maxY, maxY)
             }
         }
     }
@@ -459,15 +512,20 @@ private fun PdfContent(
             val coords = listCoordinates.value?.takeIf { it.isAttached } ?: continue
             // The visible document: below the top bar, above the selection bar.
             val top = coords.localToWindow(Offset.Zero).y + topPaddingPx
-            val bottom = coords.localToWindow(Offset(0f, coords.size.height.toFloat())).y - selectionState.barHeightPx
-            val depth = when {
-                finger.y < top + edgeZonePx -> -((top + edgeZonePx - finger.y) / edgeZonePx)
-                finger.y > bottom - edgeZonePx -> (finger.y - (bottom - edgeZonePx)) / edgeZonePx
-                else -> 0f
-            }.coerceIn(-1f, 1f)
+            val bottom =
+                coords.localToWindow(Offset(0f, coords.size.height.toFloat())).y -
+                    selectionState.barHeightPx
+            val depth =
+                when {
+                    finger.y < top + edgeZonePx -> -((top + edgeZonePx - finger.y) / edgeZonePx)
+                    finger.y > bottom - edgeZonePx ->
+                        (finger.y - (bottom - edgeZonePx)) / edgeZonePx
+                    else -> 0f
+                }.coerceIn(-1f, 1f)
             if (depth != 0f) {
                 // Faster the deeper into the edge; the list scrolls in unzoomed units.
-                val scrolled = listState.dispatchRawDelta(depth * maxScrollPx * seconds / zoom.scale)
+                val scrolled =
+                    listState.dispatchRawDelta(depth * maxScrollPx * seconds / zoom.scale)
                 if (scrolled != 0f) dragApply.apply(finger)
             }
         }
@@ -476,12 +534,19 @@ private fun PdfContent(
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.viewer_pdf_share_selection)
 
-    val truncatedMessage = pluralStringResource(R.plurals.viewer_pdf_selection_truncated, SelectionTextLimit, SelectionTextLimit)
+    val truncatedMessage =
+        pluralStringResource(
+            R.plurals.viewer_pdf_selection_truncated,
+            SelectionTextLimit,
+            SelectionTextLimit,
+        )
 
-    /** The selected text, a line break between pages, and whether it was cut short. It stops at
+    /**
+     * The selected text, a line break between pages, and whether it was cut short. It stops at
      * [SelectionTextLimit] characters: the clipboard and the share sheet both go through a
      * size-limited binder transaction, and stopping early saves reading every page of a long
-     * document. */
+     * document.
+     */
     suspend fun selectedText(sel: DocSelection): Pair<String, Boolean> {
         val text = StringBuilder()
         var truncated = false
@@ -489,7 +554,11 @@ private fun PdfContent(
             val pageText = document.pageText(page)
             val range = sel.rangeOn(page, pageText.text.lastIndex) ?: continue
             if (text.isNotEmpty()) text.append('\n')
-            text.append(pageText.text, range.first, (range.last + 1).coerceAtMost(pageText.text.length))
+            text.append(
+                pageText.text,
+                range.first,
+                (range.last + 1).coerceAtMost(pageText.text.length),
+            )
             if (text.length >= SelectionTextLimit) {
                 truncated = text.length > SelectionTextLimit || page < sel.end.page
                 text.setLength(SelectionTextLimit)
@@ -515,7 +584,10 @@ private fun PdfContent(
                 scope.launch {
                     val (text, truncated) = selectedText(sel)
                     if (truncated) selectionState.notice = truncatedMessage
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    val send =
+                        Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, text)
                     context.startActivity(Intent.createChooser(send, shareTitle))
                     selection = null
                 }
@@ -526,8 +598,15 @@ private fun PdfContent(
                 scope.launch {
                     // A search query is one line of text: the PDF keeps line breaks between lines,
                     // so a query joining two lines would never match. The first line it is.
-                    val query = selectedText(sel).first.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
-                        .orEmpty().take(SearchFromSelectionLimit).trim()
+                    val query =
+                        selectedText(sel)
+                            .first
+                            .lineSequence()
+                            .map { it.trim() }
+                            .firstOrNull { it.isNotEmpty() }
+                            .orEmpty()
+                            .take(SearchFromSelectionLimit)
+                            .trim()
                     selection = null
                     if (query.isNotEmpty()) {
                         search.query = query
@@ -560,29 +639,30 @@ private fun PdfContent(
     Box(modifier = modifier) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { listCoordinates.value = it }
-                // The gesture sits outside graphicsLayer so it sees finger movement in screen
-                // pixels. Inside the layer, movement arrives divided by the zoom factor, and a
-                // page at 4x would only pan a quarter as far as the finger moved.
-                .pinchZoom(zoom, listState, scope)
-                // Block form, so zoom state is read in the draw phase: the parameter overload
-                // reads it during composition and would recompose the whole list on every frame
-                // of a pinch or pan.
-                .graphicsLayer {
-                    scaleX = zoom.scale
-                    scaleY = zoom.scale
-                    translationX = zoom.offsetX
-                    translationY = zoom.offsetY
-                },
-            contentPadding = PaddingValues(
-                top = topPadding + PvotSpacing.M,
-                start = pageStart,
-                end = pageEnd,
-                // Room to scroll the last page clear of the search bar.
-                bottom = if (search.active) SearchBarClearance else PvotSpacing.M,
-            ),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .onGloballyPositioned { listCoordinates.value = it }
+                    // The gesture sits outside graphicsLayer so it sees finger movement in screen
+                    // pixels. Inside the layer, movement arrives divided by the zoom factor, and a
+                    // page at 4x would only pan a quarter as far as the finger moved.
+                    .pinchZoom(zoom, listState, scope)
+                    // Block form, so zoom state is read in the draw phase: the parameter overload
+                    // reads it during composition and would recompose the whole list on every frame
+                    // of a pinch or pan.
+                    .graphicsLayer {
+                        scaleX = zoom.scale
+                        scaleY = zoom.scale
+                        translationX = zoom.offsetX
+                        translationY = zoom.offsetY
+                    },
+            contentPadding =
+                PaddingValues(
+                    top = topPadding + PvotSpacing.M,
+                    start = pageStart,
+                    end = pageEnd,
+                    // Room to scroll the last page clear of the search bar.
+                    bottom = if (search.active) SearchBarClearance else PvotSpacing.M,
+                ),
         ) {
             items(count = document.pageCount, key = { it }) { index ->
                 val pageMatches = matchesByPage[index].orEmpty()
@@ -592,16 +672,23 @@ private fun PdfContent(
                     zoomScale = { zoom.scale },
                     viewportSettled = viewportSettled,
                     highlights = pageMatches.flatMap { it.value.rects },
-                    currentHighlight = pageMatches.firstOrNull { it.index == currentMatch }?.value?.rects,
+                    currentHighlight =
+                        pageMatches.firstOrNull { it.index == currentMatch }?.value?.rects,
                     selection = selection,
                     pages = pages,
                     onLongPress = { windowPosition ->
-                        pages.charAt(windowPosition, onlyPage = index, skipWhitespace = true)?.let { pos ->
-                            val word = pages.text(index)?.wordAround(pos.char) ?: return@let
-                            val sel = DocSelection(TextPos(index, word.first), TextPos(index, word.last))
-                            pressedWord = sel
-                            selection = sel
-                        }
+                        pages
+                            .charAt(windowPosition, onlyPage = index, skipWhitespace = true)
+                            ?.let { pos ->
+                                val word = pages.text(index)?.wordAround(pos.char) ?: return@let
+                                val sel =
+                                    DocSelection(
+                                        TextPos(index, word.first),
+                                        TextPos(index, word.last),
+                                    )
+                                pressedWord = sel
+                                selection = sel
+                            }
                     },
                     onLongPressDrag = { windowPosition ->
                         val word = pressedWord
@@ -610,8 +697,9 @@ private fun PdfContent(
                                 pages.charAt(finger)?.let { pos ->
                                     // Dragging back past the pressed word keeps all of that word,
                                     // by anchoring on its far end.
-                                    selection = if (pos < word.start) DocSelection(word.end, pos)
-                                    else DocSelection(word.start, maxOf(pos, word.end))
+                                    selection =
+                                        if (pos < word.start) DocSelection(word.end, pos)
+                                        else DocSelection(word.start, maxOf(pos, word.end))
                                 }
                             }
                         }
@@ -637,20 +725,38 @@ private fun PdfContent(
             Box(Modifier.matchParentSize().onGloballyPositioned { overlay = it }) {
                 SelectionHandle(
                     color = handleColor,
-                    position = { pages.handlePosition(sel.start, start = true, overlay, scrollTick(listState, zoom)) },
+                    position = {
+                        pages.handlePosition(
+                            sel.start,
+                            start = true,
+                            overlay,
+                            scrollTick(listState, zoom),
+                        )
+                    },
                     onDrag = { windowPosition ->
                         val fixed = sel.end
-                        dragMoved(windowPosition) { finger -> pages.charAt(finger)?.let { selection = DocSelection(fixed, it) } }
+                        dragMoved(windowPosition) { finger ->
+                            pages.charAt(finger)?.let { selection = DocSelection(fixed, it) }
+                        }
                     },
                     onDragEnd = ::dragEnded,
                     toWindow = { overlay?.takeIf { c -> c.isAttached }?.localToWindow(it) },
                 )
                 SelectionHandle(
                     color = handleColor,
-                    position = { pages.handlePosition(sel.end, start = false, overlay, scrollTick(listState, zoom)) },
+                    position = {
+                        pages.handlePosition(
+                            sel.end,
+                            start = false,
+                            overlay,
+                            scrollTick(listState, zoom),
+                        )
+                    },
                     onDrag = { windowPosition ->
                         val fixed = sel.start
-                        dragMoved(windowPosition) { finger -> pages.charAt(finger)?.let { selection = DocSelection(fixed, it) } }
+                        dragMoved(windowPosition) { finger ->
+                            pages.charAt(finger)?.let { selection = DocSelection(fixed, it) }
+                        }
                     },
                     onDragEnd = ::dragEnded,
                     toWindow = { overlay?.takeIf { c -> c.isAttached }?.localToWindow(it) },
@@ -677,22 +783,42 @@ private fun PdfContent(
     }
 }
 
-/** Inverts lightness while keeping hue (an inversion followed by a 180° hue turn), so black text
- * on white turns light on black but red stays red and blue stays blue. Each row sums to -1 on the
- * colour channels with an offset of 255: white maps to black and black to white. */
-internal val DarkPageFilter = ColorFilter.colorMatrix(
-    ColorMatrix(
-        floatArrayOf(
-            0.574f, -1.430f, -0.144f, 0f, 255f,
-            -0.426f, -0.430f, -0.144f, 0f, 255f,
-            -0.426f, -1.430f, 0.856f, 0f, 255f,
-            0f, 0f, 0f, 1f, 0f,
+/**
+ * Inverts lightness while keeping hue (an inversion followed by a 180° hue turn), so black text on
+ * white turns light on black but red stays red and blue stays blue. Each row sums to -1 on the
+ * colour channels with an offset of 255: white maps to black and black to white.
+ */
+internal val DarkPageFilter =
+    ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                0.574f,
+                -1.430f,
+                -0.144f,
+                0f,
+                255f,
+                -0.426f,
+                -0.430f,
+                -0.144f,
+                0f,
+                255f,
+                -0.426f,
+                -1.430f,
+                0.856f,
+                0f,
+                255f,
+                0f,
+                0f,
+                0f,
+                1f,
+                0f,
+            )
         )
     )
-)
 
 @Composable
-internal fun pagePaper(dark: Boolean): Color = if (dark) DocumentColors.darkPaper else DocumentColors.paper
+internal fun pagePaper(dark: Boolean): Color =
+    if (dark) DocumentColors.darkPaper else DocumentColors.paper
 
 private const val DoubleTapZoom = 2.5f
 private const val SavePositionMillis = 1000L
@@ -714,99 +840,109 @@ private const val PageIndicatorHideMillis = 1500L
 
 private const val MaxZoom = 5f
 
-/** Pinch zooms around the point between the fingers. Once zoomed in, a one-finger drag pans, and
- * any vertical movement past the edge of the zoomed page scrolls the document instead, so
- * reading on while zoomed doesn't stop at the bottom of the screen. Lifting with speed flings. At
- * 1x a one-finger drag is left alone for the list's own scrolling. */
+/**
+ * Pinch zooms around the point between the fingers. Once zoomed in, a one-finger drag pans, and any
+ * vertical movement past the edge of the zoomed page scrolls the document instead, so reading on
+ * while zoomed doesn't stop at the bottom of the screen. Lifting with speed flings. At 1x a
+ * one-finger drag is left alone for the list's own scrolling.
+ */
 internal fun Modifier.pinchZoom(
     zoom: PdfZoomState,
     listState: LazyListState,
     scope: CoroutineScope,
-): Modifier = pointerInput(Unit) {
-    var fling: Job? = null
+): Modifier =
+    pointerInput(Unit) {
+        var fling: Job? = null
 
-    fun pan(dx: Float, dy: Float) {
-        val maxX = size.width * (zoom.scale - 1f) / 2f
-        val maxY = size.height * (zoom.scale - 1f) / 2f
-        zoom.offsetX = (zoom.offsetX + dx).coerceIn(-maxX, maxX)
-        val wantedY = zoom.offsetY + dy
-        zoom.offsetY = wantedY.coerceIn(-maxY, maxY)
-        val overflow = wantedY - zoom.offsetY
-        // The list scrolls in its own, unscaled units; on screen they're multiplied by the zoom.
-        if (overflow != 0f) listState.dispatchRawDelta(-overflow / zoom.scale)
-    }
+        fun pan(dx: Float, dy: Float) {
+            val maxX = size.width * (zoom.scale - 1f) / 2f
+            val maxY = size.height * (zoom.scale - 1f) / 2f
+            zoom.offsetX = (zoom.offsetX + dx).coerceIn(-maxX, maxX)
+            val wantedY = zoom.offsetY + dy
+            zoom.offsetY = wantedY.coerceIn(-maxY, maxY)
+            val overflow = wantedY - zoom.offsetY
+            // The list scrolls in its own, unscaled units; on screen they're multiplied by the
+            // zoom.
+            if (overflow != 0f) listState.dispatchRawDelta(-overflow / zoom.scale)
+        }
 
-    awaitEachGesture {
-        fling?.cancel()
-        val velocity = VelocityTracker()
-        var panning = false
-        var dragged = Offset.Zero
-        do {
-            val event = awaitPointerEvent()
-            // A page's own long-press selection or a selection handle already took this one.
-            if (event.changes.any { it.isConsumed }) continue
-            val multiTouch = event.changes.count { it.pressed } >= 2
-            if (!multiTouch && zoom.scale <= 1f) continue
+        awaitEachGesture {
+            fling?.cancel()
+            val velocity = VelocityTracker()
+            var panning = false
+            var dragged = Offset.Zero
+            do {
+                val event = awaitPointerEvent()
+                // A page's own long-press selection or a selection handle already took this one.
+                if (event.changes.any { it.isConsumed }) continue
+                val multiTouch = event.changes.count { it.pressed } >= 2
+                if (!multiTouch && zoom.scale <= 1f) continue
 
-            val pan = event.calculatePan()
-            if (!multiTouch && !panning) {
-                // Hold off until the finger has really moved, so a long press still reaches the
-                // page underneath for text selection while zoomed in.
-                dragged += pan
-                if (dragged.getDistance() < viewConfiguration.touchSlop) continue
-                panning = true
-            }
+                val pan = event.calculatePan()
+                if (!multiTouch && !panning) {
+                    // Hold off until the finger has really moved, so a long press still reaches the
+                    // page underneath for text selection while zoomed in.
+                    dragged += pan
+                    if (dragged.getDistance() < viewConfiguration.touchSlop) continue
+                    panning = true
+                }
 
-            val zoomChange = if (multiTouch) event.calculateZoom() else 1f
-            val oldScale = zoom.scale
-            val newScale = (oldScale * zoomChange).coerceIn(1f, MaxZoom)
-            if (newScale != oldScale) {
-                // Keep the content under the fingers' centroid fixed while scaling about the
-                // layer's centre (graphicsLayer's default transform origin).
-                val centroid = event.calculateCentroid(useCurrent = true)
-                val fromCentre = centroid - Offset(size.width / 2f, size.height / 2f)
-                val ratio = newScale / oldScale
-                zoom.offsetX = fromCentre.x - (fromCentre.x - zoom.offsetX) * ratio
-                zoom.offsetY = fromCentre.y - (fromCentre.y - zoom.offsetY) * ratio
-                zoom.scale = newScale
-            }
-            if (zoom.scale <= 1f) {
-                zoom.offsetX = 0f
-                zoom.offsetY = 0f
-            } else {
-                pan(pan.x, pan.y)
-            }
+                val zoomChange = if (multiTouch) event.calculateZoom() else 1f
+                val oldScale = zoom.scale
+                val newScale = (oldScale * zoomChange).coerceIn(1f, MaxZoom)
+                if (newScale != oldScale) {
+                    // Keep the content under the fingers' centroid fixed while scaling about the
+                    // layer's centre (graphicsLayer's default transform origin).
+                    val centroid = event.calculateCentroid(useCurrent = true)
+                    val fromCentre = centroid - Offset(size.width / 2f, size.height / 2f)
+                    val ratio = newScale / oldScale
+                    zoom.offsetX = fromCentre.x - (fromCentre.x - zoom.offsetX) * ratio
+                    zoom.offsetY = fromCentre.y - (fromCentre.y - zoom.offsetY) * ratio
+                    zoom.scale = newScale
+                }
+                if (zoom.scale <= 1f) {
+                    zoom.offsetX = 0f
+                    zoom.offsetY = 0f
+                } else {
+                    pan(pan.x, pan.y)
+                }
 
-            event.changes.firstOrNull { it.pressed }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
-            event.changes.forEach { if (it.positionChange() != Offset.Zero || multiTouch) it.consume() }
-        } while (event.changes.any { it.pressed })
+                event.changes
+                    .firstOrNull { it.pressed }
+                    ?.let { velocity.addPosition(it.uptimeMillis, it.position) }
+                event.changes.forEach {
+                    if (it.positionChange() != Offset.Zero || multiTouch) it.consume()
+                }
+            } while (event.changes.any { it.pressed })
 
-        if (panning && zoom.scale > 1f) {
-            val v = velocity.calculateVelocity()
-            if (abs(v.x) + abs(v.y) > MinFlingVelocity) {
-                fling = scope.launch {
-                    var lastX = 0f
-                    var lastY = 0f
-                    launch {
-                        animateDecay(0f, v.x, FloatExponentialDecaySpec()) { value, _ ->
-                            pan(value - lastX, 0f)
-                            lastX = value
+            if (panning && zoom.scale > 1f) {
+                val v = velocity.calculateVelocity()
+                if (abs(v.x) + abs(v.y) > MinFlingVelocity) {
+                    fling = scope.launch {
+                        var lastX = 0f
+                        var lastY = 0f
+                        launch {
+                            animateDecay(0f, v.x, FloatExponentialDecaySpec()) { value, _ ->
+                                pan(value - lastX, 0f)
+                                lastX = value
+                            }
                         }
-                    }
-                    animateDecay(0f, v.y, FloatExponentialDecaySpec()) { value, _ ->
-                        pan(0f, value - lastY)
-                        lastY = value
+                        animateDecay(0f, v.y, FloatExponentialDecaySpec()) { value, _ ->
+                            pan(0f, value - lastY)
+                            lastY = value
+                        }
                     }
                 }
             }
         }
     }
-}
 
 private const val MinFlingVelocity = 300f
 
-/** The current zoom's sharp re-render of the part of a page that's on screen, and where it goes
- * in the page's own (unzoomed) pixel space. */
+/**
+ * The current zoom's sharp re-render of the part of a page that's on screen, and where it goes in
+ * the page's own (unzoomed) pixel space.
+ */
 private class HiResTile(val bounds: Rect, val image: ImageBitmap)
 
 private class CoordinatesHolder {
@@ -817,8 +953,10 @@ private class BooleanHolder {
     var value = false
 }
 
-/** The current drag's "apply the selection at this finger position", re-run as auto-scroll moves
- * the text under a finger that's holding still. */
+/**
+ * The current drag's "apply the selection at this finger position", re-run as auto-scroll moves the
+ * text under a finger that's holding still.
+ */
 private class DragApply {
     var apply: (Offset) -> Unit = {}
 }
@@ -865,8 +1003,10 @@ private fun PdfPageItem(
     LaunchedEffect(index, size) {
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         tile = null
-        page = (document.cachedPage(index, size.width) ?: document.renderPage(index, size.width, size.height))
-            .asImageBitmap()
+        page =
+            (document.cachedPage(index, size.width)
+                    ?: document.renderPage(index, size.width, size.height))
+                .asImageBitmap()
         text = document.pageText(index).also { pages.texts[index] = it }
         links = document.pageLinks(index)
     }
@@ -901,11 +1041,21 @@ private fun PdfPageItem(
             tile = null
             return@LaunchedEffect
         }
-        val image = document.renderRegion(index, fullWidth, fullHeight, left, top, right - left, bottom - top)
-        tile = HiResTile(
-            Rect(left / scale, top / scale, right / scale, bottom / scale),
-            image.asImageBitmap(),
-        )
+        val image =
+            document.renderRegion(
+                index,
+                fullWidth,
+                fullHeight,
+                left,
+                top,
+                right - left,
+                bottom - top,
+            )
+        tile =
+            HiResTile(
+                Rect(left / scale, top / scale, right / scale, bottom / scale),
+                image.asImageBitmap(),
+            )
     }
 
     val highlightColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
@@ -923,93 +1073,114 @@ private fun PdfPageItem(
     val pinned = remember { PinHolder() }
     DisposableEffect(Unit) { onDispose { pinned.release() } }
     val selectedRange = text?.let { selection?.rangeOn(index, it.text.lastIndex) }
-    val pageDescription = stringResource(R.string.viewer_pdf_page_description, index + 1, document.pageCount)
+    val pageDescription =
+        stringResource(R.string.viewer_pdf_page_description, index + 1, document.pageCount)
 
     Box(modifier = Modifier.fillMaxWidth().padding(bottom = PvotSpacing.S)) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(document.pageAspects[index])
-                // An unpainted PDF page is white (black in dark pages); this also shows while the
-                // page renders.
-                .background(pagePaper(pageFilter != null))
-                .onSizeChanged { size = it }
-                .onGloballyPositioned {
-                    coordinates.value = it
-                    pages.coordinates[index] = it
-                }
-                // TalkBack reads the page's text, which on screen is only a picture of it.
-                .semantics {
-                    contentDescription = pageDescription
-                    text?.let { this.text = AnnotatedString(it.text.replace("\r\n", "\n")) }
-                }
-                .pointerInput(index) {
-                    fun toWindow(position: Offset) = coordinates.value?.takeIf { it.isAttached }?.localToWindow(position)
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { position ->
-                            if (currentText.value == null) return@detectDragGesturesAfterLongPress
-                            pinned.pin(pinnable)
-                            toWindow(position)?.let(onLongPress)
-                        },
-                        onDrag = { change, _ -> toWindow(change.position)?.let(onLongPressDrag) },
-                        onDragEnd = {
-                            pinned.release()
-                            onLongPressEnd()
-                        },
-                        onDragCancel = {
-                            pinned.release()
-                            onLongPressEnd()
-                        },
-                    )
-                }
-                .pointerInput(index) {
-                    // A long press belongs to text selection above, but letting go of one also
-                    // counts as a tap here, and a tap clears the selection. So a press held past
-                    // the long-press time isn't a tap. (Passing onLongPress instead would have
-                    // this detector swallow the rest of the gesture, cancelling the selection drag.)
-                    var pressMillis = 0L
-                    val longPressMillis = viewConfiguration.longPressTimeoutMillis
-                    detectTapGestures(
-                        onPress = {
-                            val down = SystemClock.uptimeMillis()
-                            tryAwaitRelease()
-                            pressMillis = SystemClock.uptimeMillis() - down
-                        },
-                        onDoubleTap = { position ->
-                            coordinates.value?.takeIf { it.isAttached }?.let { onDoubleTap(it.localToWindow(position)) }
-                        },
-                        onTap = { position ->
-                        if (pressMillis >= longPressMillis) return@detectTapGestures
-                        if (currentSelection.value != null) {
-                            onClearSelection()
-                            return@detectTapGestures
-                        }
-                        // A little slop around each link, since link boxes are often just the
-                        // height of a line of small text.
-                        currentLinks.value.firstOrNull { link ->
-                            link.rects.any { r ->
-                                position.x >= r.left * size.width - linkSlopPx &&
-                                    position.x <= r.right * size.width + linkSlopPx &&
-                                    position.y >= r.top * size.height - linkSlopPx &&
-                                    position.y <= r.bottom * size.height + linkSlopPx
-                            }
-                        }?.let(onLinkTap)
-                    },
-                    )
-                },
+            modifier =
+                Modifier.fillMaxWidth()
+                    .aspectRatio(document.pageAspects[index])
+                    // An unpainted PDF page is white (black in dark pages); this also shows while
+                    // the
+                    // page renders.
+                    .background(pagePaper(pageFilter != null))
+                    .onSizeChanged { size = it }
+                    .onGloballyPositioned {
+                        coordinates.value = it
+                        pages.coordinates[index] = it
+                    }
+                    // TalkBack reads the page's text, which on screen is only a picture of it.
+                    .semantics {
+                        contentDescription = pageDescription
+                        text?.let { this.text = AnnotatedString(it.text.replace("\r\n", "\n")) }
+                    }
+                    .pointerInput(index) {
+                        fun toWindow(position: Offset) =
+                            coordinates.value?.takeIf { it.isAttached }?.localToWindow(position)
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { position ->
+                                if (currentText.value == null)
+                                    return@detectDragGesturesAfterLongPress
+                                pinned.pin(pinnable)
+                                toWindow(position)?.let(onLongPress)
+                            },
+                            onDrag = { change, _ ->
+                                toWindow(change.position)?.let(onLongPressDrag)
+                            },
+                            onDragEnd = {
+                                pinned.release()
+                                onLongPressEnd()
+                            },
+                            onDragCancel = {
+                                pinned.release()
+                                onLongPressEnd()
+                            },
+                        )
+                    }
+                    .pointerInput(index) {
+                        // A long press belongs to text selection above, but letting go of one also
+                        // counts as a tap here, and a tap clears the selection. So a press held
+                        // past
+                        // the long-press time isn't a tap. (Passing onLongPress instead would have
+                        // this detector swallow the rest of the gesture, cancelling the selection
+                        // drag.)
+                        var pressMillis = 0L
+                        val longPressMillis = viewConfiguration.longPressTimeoutMillis
+                        detectTapGestures(
+                            onPress = {
+                                val down = SystemClock.uptimeMillis()
+                                tryAwaitRelease()
+                                pressMillis = SystemClock.uptimeMillis() - down
+                            },
+                            onDoubleTap = { position ->
+                                coordinates.value
+                                    ?.takeIf { it.isAttached }
+                                    ?.let { onDoubleTap(it.localToWindow(position)) }
+                            },
+                            onTap = { position ->
+                                if (pressMillis >= longPressMillis) return@detectTapGestures
+                                if (currentSelection.value != null) {
+                                    onClearSelection()
+                                    return@detectTapGestures
+                                }
+                                // A little slop around each link, since link boxes are often just
+                                // the
+                                // height of a line of small text.
+                                currentLinks.value
+                                    .firstOrNull { link ->
+                                        link.rects.any { r ->
+                                            position.x >= r.left * size.width - linkSlopPx &&
+                                                position.x <= r.right * size.width + linkSlopPx &&
+                                                position.y >= r.top * size.height - linkSlopPx &&
+                                                position.y <= r.bottom * size.height + linkSlopPx
+                                        }
+                                    }
+                                    ?.let(onLinkTap)
+                            },
+                        )
+                    }
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 page?.let { drawImage(it, colorFilter = pageFilter) }
                 tile?.let {
                     drawImage(
                         image = it.image,
-                        dstOffset = IntOffset(it.bounds.left.roundToInt(), it.bounds.top.roundToInt()),
-                        dstSize = IntSize(it.bounds.width.roundToInt(), it.bounds.height.roundToInt()),
+                        dstOffset =
+                            IntOffset(it.bounds.left.roundToInt(), it.bounds.top.roundToInt()),
+                        dstSize =
+                            IntSize(it.bounds.width.roundToInt(), it.bounds.height.roundToInt()),
                         colorFilter = pageFilter,
                     )
                 }
-                for (r in highlights) drawRect(highlightColor, r.topLeft(this.size), r.size(this.size))
-                currentHighlight?.forEach { r -> drawRect(currentHighlightColor, r.topLeft(this.size), r.size(this.size)) }
+                for (r in highlights) drawRect(
+                    highlightColor,
+                    r.topLeft(this.size),
+                    r.size(this.size),
+                )
+                currentHighlight?.forEach { r ->
+                    drawRect(currentHighlightColor, r.topLeft(this.size), r.size(this.size))
+                }
                 val pageText = text
                 if (selectedRange != null && pageText != null) {
                     for (line in pageText.lineRects(selectedRange.first, selectedRange.last)) {
@@ -1023,12 +1194,19 @@ private fun PdfPageItem(
 
 private fun PageRect.topLeft(size: Size) = Offset(left * size.width, top * size.height)
 
-private fun PageRect.size(size: Size) = Size((right - left) * size.width, (bottom - top) * size.height)
+private fun PageRect.size(size: Size) =
+    Size((right - left) * size.width, (bottom - top) * size.height)
 
-/** The character whose box is closest to [position] (page-local pixels). Distance to a box is
- * zero inside it, and vertical distance counts double so a touch between two lines picks the
- * line the finger is actually on rather than the nearest letter on the line above. */
-private fun PageText.charNearest(position: Offset, size: IntSize, skipWhitespace: Boolean = false): Int? {
+/**
+ * The character whose box is closest to [position] (page-local pixels). Distance to a box is zero
+ * inside it, and vertical distance counts double so a touch between two lines picks the line the
+ * finger is actually on rather than the nearest letter on the line above.
+ */
+private fun PageText.charNearest(
+    position: Offset,
+    size: IntSize,
+    skipWhitespace: Boolean = false,
+): Int? {
     if (size.width <= 0) return null
     var best: Int? = null
     var bestDistance = Float.MAX_VALUE
@@ -1037,8 +1215,13 @@ private fun PageText.charNearest(position: Offset, size: IntSize, skipWhitespace
         if (skipWhitespace && text.getOrNull(i)?.isWhitespace() != false) return@forEachIndexed
         val x = position.x / size.width
         val y = position.y / size.height
-        val dx = (if (x < box.left) box.left - x else if (x > box.right) x - box.right else 0f) * size.width
-        val dy = (if (y < box.top) box.top - y else if (y > box.bottom) y - box.bottom else 0f) * size.height * 2
+        val dx =
+            (if (x < box.left) box.left - x else if (x > box.right) x - box.right else 0f) *
+                size.width
+        val dy =
+            (if (y < box.top) box.top - y else if (y > box.bottom) y - box.bottom else 0f) *
+                size.height *
+                2
         val distance = dx * dx + dy * dy
         if (distance < bestDistance) {
             bestDistance = distance
@@ -1048,8 +1231,9 @@ private fun PageText.charNearest(position: Offset, size: IntSize, skipWhitespace
     return best
 }
 
-/** The run of letters and digits around character [index]; punctuation on its own is selected
- * alone. */
+/**
+ * The run of letters and digits around character [index]; punctuation on its own is selected alone.
+ */
 private fun PageText.wordAround(index: Int): IntRange {
     fun isWordChar(i: Int) = text.getOrNull(i)?.isLetterOrDigit() == true
     if (!isWordChar(index)) return index..index
@@ -1066,8 +1250,10 @@ private fun PageText.boxAtOrAfter(index: Int): PageRect? =
 private fun PageText.boxAtOrBefore(index: Int): PageRect? =
     (index downTo 0).firstNotNullOfOrNull { boxes.getOrNull(it) }
 
-/** One rectangle per line of the selection, merging each line's character boxes, rather than a
- * rectangle per character (which leaves gaps between letters and over the spaces). */
+/**
+ * One rectangle per line of the selection, merging each line's character boxes, rather than a
+ * rectangle per character (which leaves gaps between letters and over the spaces).
+ */
 private fun PageText.lineRects(first: Int, last: Int): List<PageRect> {
     val lines = ArrayList<PageRect>()
     var current: PageRect? = null
@@ -1075,28 +1261,42 @@ private fun PageText.lineRects(first: Int, last: Int): List<PageRect> {
         val box = boxes[i] ?: continue
         val line = current
         val centre = (box.top + box.bottom) / 2f
-        current = if (line != null && centre >= line.top && centre <= line.bottom) {
-            PageRect(minOf(line.left, box.left), minOf(line.top, box.top), maxOf(line.right, box.right), maxOf(line.bottom, box.bottom))
-        } else {
-            line?.let(lines::add)
-            box
-        }
+        current =
+            if (line != null && centre >= line.top && centre <= line.bottom) {
+                PageRect(
+                    minOf(line.left, box.left),
+                    minOf(line.top, box.top),
+                    maxOf(line.right, box.right),
+                    maxOf(line.bottom, box.bottom),
+                )
+            } else {
+                line?.let(lines::add)
+                box
+            }
     }
     current?.let(lines::add)
     return lines
 }
 
-/** The pages currently laid out, by index: where each is on screen and its text. Lets a finger
- * position anywhere over the document be turned into a character, whichever page it's over. */
+/**
+ * The pages currently laid out, by index: where each is on screen and its text. Lets a finger
+ * position anywhere over the document be turned into a character, whichever page it's over.
+ */
 private class PageRegistry {
     val coordinates = HashMap<Int, LayoutCoordinates>()
     val texts = HashMap<Int, PageText>()
 
     fun text(page: Int): PageText? = texts[page]
 
-    /** The character nearest [windowPosition]: on the page under it, or the nearest page above or
-     * below when it's in the gap between pages. [onlyPage] restricts it to one page. */
-    fun charAt(windowPosition: Offset, onlyPage: Int? = null, skipWhitespace: Boolean = false): TextPos? {
+    /**
+     * The character nearest [windowPosition]: on the page under it, or the nearest page above or
+     * below when it's in the gap between pages. [onlyPage] restricts it to one page.
+     */
+    fun charAt(
+        windowPosition: Offset,
+        onlyPage: Int? = null,
+        skipWhitespace: Boolean = false,
+    ): TextPos? {
         var bestPage = -1
         var bestDistance = Float.MAX_VALUE
         for ((page, coords) in coordinates) {
@@ -1104,11 +1304,12 @@ private class PageRegistry {
             if (!coords.isAttached || texts[page] == null) continue
             val top = coords.localToWindow(Offset.Zero).y
             val bottom = coords.localToWindow(Offset(0f, coords.size.height.toFloat())).y
-            val distance = when {
-                windowPosition.y < top -> top - windowPosition.y
-                windowPosition.y > bottom -> windowPosition.y - bottom
-                else -> 0f
-            }
+            val distance =
+                when {
+                    windowPosition.y < top -> top - windowPosition.y
+                    windowPosition.y > bottom -> windowPosition.y - bottom
+                    else -> 0f
+                }
             if (distance < bestDistance) {
                 bestDistance = distance
                 bestPage = page
@@ -1117,17 +1318,28 @@ private class PageRegistry {
         val coords = coordinates[bestPage] ?: return null
         val pageText = texts[bestPage] ?: return null
         val local = coords.windowToLocal(windowPosition)
-        return pageText.charNearest(local, coords.size, skipWhitespace)?.let { TextPos(bestPage, it) }
+        return pageText.charNearest(local, coords.size, skipWhitespace)?.let {
+            TextPos(bestPage, it)
+        }
     }
 
-    /** Where the start or end handle of a selection goes, in [overlay]'s coordinates: under the
-     * first or last selected character. Null when that page isn't on screen. */
+    /**
+     * Where the start or end handle of a selection goes, in [overlay]'s coordinates: under the
+     * first or last selected character. Null when that page isn't on screen.
+     */
     @Suppress("UNUSED_PARAMETER")
-    fun handlePosition(pos: TextPos, start: Boolean, overlay: LayoutCoordinates?, tick: Any): Offset? {
+    fun handlePosition(
+        pos: TextPos,
+        start: Boolean,
+        overlay: LayoutCoordinates?,
+        tick: Any,
+    ): Offset? {
         val coords = coordinates[pos.page]?.takeIf { it.isAttached } ?: return null
         val pageText = texts[pos.page] ?: return null
         val target = overlay?.takeIf { it.isAttached } ?: return null
-        val box = (if (start) pageText.boxAtOrAfter(pos.char) else pageText.boxAtOrBefore(pos.char)) ?: return null
+        val box =
+            (if (start) pageText.boxAtOrAfter(pos.char) else pageText.boxAtOrBefore(pos.char))
+                ?: return null
         val width = coords.size.width
         val height = coords.size.height
         val local = Offset((if (start) box.left else box.right) * width, box.bottom * height)
@@ -1141,11 +1353,19 @@ private class PageRegistry {
 
 /** Reads the scroll and zoom state, so a handle's position is recomputed as the document moves. */
 private fun scrollTick(listState: LazyListState, zoom: PdfZoomState): Any =
-    listOf(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, zoom.scale, zoom.offsetX, zoom.offsetY)
+    listOf(
+        listState.firstVisibleItemIndex,
+        listState.firstVisibleItemScrollOffset,
+        zoom.scale,
+        zoom.offsetX,
+        zoom.offsetY,
+    )
 
-/** A selection handle, placed by [position] (in the overlay's coordinates; null hides it) and
+/**
+ * A selection handle, placed by [position] (in the overlay's coordinates; null hides it) and
  * reporting where the finger is dragged in window coordinates, so the selection can follow it onto
- * another page. */
+ * another page.
+ */
 @Composable
 private fun SelectionHandle(
     color: Color,
@@ -1170,27 +1390,27 @@ private fun SelectionHandle(
     val currentOnDrag = rememberUpdatedState(onDrag)
     val currentToWindow = rememberUpdatedState(toWindow)
     Box(
-        modifier = Modifier
-            .offset { IntOffset(at.x.roundToInt() - half, at.y.roundToInt()) }
-            .size(handleSize)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { dragging.value = true },
-                    onDragEnd = {
-                        dragging.value = false
-                        currentOnDragEnd.value()
-                    },
-                    onDragCancel = {
-                        dragging.value = false
-                        currentOnDragEnd.value()
-                    },
-                ) { change, _ ->
-                    change.consume()
-                    val local = currentAt.value + change.position - Offset(half.toFloat(), 0f)
-                    currentToWindow.value(local)?.let(currentOnDrag.value)
+        modifier =
+            Modifier.offset { IntOffset(at.x.roundToInt() - half, at.y.roundToInt()) }
+                .size(handleSize)
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { dragging.value = true },
+                        onDragEnd = {
+                            dragging.value = false
+                            currentOnDragEnd.value()
+                        },
+                        onDragCancel = {
+                            dragging.value = false
+                            currentOnDragEnd.value()
+                        },
+                    ) { change, _ ->
+                        change.consume()
+                        val local = currentAt.value + change.position - Offset(half.toFloat(), 0f)
+                        currentToWindow.value(local)?.let(currentOnDrag.value)
+                    }
                 }
-            }
-            .clip(CircleShape)
-            .background(color),
+                .clip(CircleShape)
+                .background(color)
     )
 }

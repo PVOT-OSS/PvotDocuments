@@ -36,23 +36,24 @@ import org.prauga.documents.settings.SettingsScreen
 /** Pixels of scroll in one event before the nav bar reacts, so a jitter doesn't flip it. */
 private const val ScrollThreshold = 4f
 
-private val Tabs = listOf(
-    PvotTabItem(
-        iconRes = R.drawable.ic_recent,
-        labelRes = R.string.tab_recent,
-        contentDescriptionRes = R.string.cd_recent
-    ),
-    PvotTabItem(
-        iconRes = R.drawable.ic_folder,
-        labelRes = R.string.tab_manage,
-        contentDescriptionRes = R.string.cd_manage
-    ),
-    PvotTabItem(
-        iconRes = R.drawable.ic_settings,
-        labelRes = R.string.tab_settings,
-        contentDescriptionRes = R.string.cd_settings
+private val Tabs =
+    listOf(
+        PvotTabItem(
+            iconRes = R.drawable.ic_recent,
+            labelRes = R.string.tab_recent,
+            contentDescriptionRes = R.string.cd_recent,
+        ),
+        PvotTabItem(
+            iconRes = R.drawable.ic_folder,
+            labelRes = R.string.tab_manage,
+            contentDescriptionRes = R.string.cd_manage,
+        ),
+        PvotTabItem(
+            iconRes = R.drawable.ic_settings,
+            labelRes = R.string.tab_settings,
+            contentDescriptionRes = R.string.cd_settings,
+        ),
     )
-)
 
 @Composable
 fun AppShell() {
@@ -83,7 +84,7 @@ fun AppShell() {
         topBar = {
             PvotTopBar(
                 title = stringResource(Tabs[selectedTab].labelRes),
-                compact = topBarCompact
+                compact = topBarCompact,
             )
         },
         bottomBar = {
@@ -94,14 +95,12 @@ fun AppShell() {
                     navCompact = false
                 },
                 tabs = Tabs,
-                compact = navCompact
+                compact = navCompact,
             )
         },
-        snackbarHost = { PvotSnackbarHost(snackbarHostState) }
+        snackbarHost = { PvotSnackbarHost(snackbarHostState) },
     ) { padding ->
-        val screenModifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollConnection)
+        val screenModifier = Modifier.fillMaxSize().nestedScroll(scrollConnection)
         val topPadding = padding.calculateTopPadding()
 
         when (selectedTab) {

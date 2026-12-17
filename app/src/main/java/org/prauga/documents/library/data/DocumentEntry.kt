@@ -11,5 +11,5 @@ data class DocumentEntry(
     val name: String,
     val mimeType: String,
     val sizeBytes: Long,
-    val lastModified: Long
+    val lastModified: Long,
 )

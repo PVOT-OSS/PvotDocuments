@@ -3,8 +3,10 @@
 
 package org.prauga.documents.formats.slides
 
-/** Text inside a shape: its paragraphs, where they sit vertically, and the shape's inner
- * margins in points. [fontScale] is PowerPoint's "shrink text on overflow" factor. */
+/**
+ * Text inside a shape: its paragraphs, where they sit vertically, and the shape's inner margins in
+ * points. [fontScale] is PowerPoint's "shrink text on overflow" factor.
+ */
 data class SlideText(
     val paragraphs: List<SlideParagraph>,
     val anchor: SlideTextAnchor = SlideTextAnchor.Top,

@@ -9,5 +9,5 @@ import android.net.Uri
 data class TrashedDocument(
     val document: DocumentEntry,
     val folderTreeUri: Uri,
-    val deletedAt: Long
+    val deletedAt: Long,
 )

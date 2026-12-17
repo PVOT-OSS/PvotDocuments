@@ -12,6 +12,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -24,6 +25,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "PvotDocuments"
+
 include(":app")
 
 if (file("PvotLib/settings.gradle.kts").exists()) includeBuild("PvotLib")

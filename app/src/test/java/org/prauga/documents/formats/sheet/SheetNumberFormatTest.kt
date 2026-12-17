@@ -3,10 +3,10 @@
 
 package org.prauga.documents.formats.sheet
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import java.util.Locale
 
 /** What Excel shows for each value under each format, checked against Excel's own output. */
 class SheetNumberFormatTest {

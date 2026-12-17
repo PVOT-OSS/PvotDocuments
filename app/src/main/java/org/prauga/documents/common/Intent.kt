@@ -12,6 +12,5 @@ inline fun <reified T : Parcelable> Intent.parcelableExtraCompat(name: String): 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         getParcelableExtra(name, T::class.java)
     } else {
-        @Suppress("DEPRECATION")
-        getParcelableExtra(name)
+        @Suppress("DEPRECATION") getParcelableExtra(name)
     }

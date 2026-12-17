@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.prauga.pvot.coreui.PvotEmptyContent
 import com.prauga.pvot.designsystem.components.PvotTabRow
 import com.prauga.pvot.designsystem.theme.PvotSpacing
+import kotlin.math.max
 import kotlinx.coroutines.launch
 import org.prauga.documents.R
 import org.prauga.documents.formats.sheet.CellAlign
@@ -76,7 +77,6 @@ import org.prauga.documents.formats.sheet.SheetRow
 import org.prauga.documents.formats.sheet.Workbook
 import org.prauga.documents.formats.sheet.columnName
 import org.prauga.documents.viewer.DocumentColors
-import kotlin.math.max
 
 @Composable
 fun CsvSheetView(rows: List<List<String>>, topPadding: Dp, modifier: Modifier = Modifier) {
@@ -90,22 +90,24 @@ private fun csvWorkbook(rows: List<List<String>>): Workbook {
         SheetRow(
             r,
             cells.mapIndexedNotNull { c, text ->
-                if (text.isEmpty()) null else SheetCell(c, text, if (r == 0) 1 else 0, text.toDoubleOrNull() != null)
+                if (text.isEmpty()) null
+                else SheetCell(c, text, if (r == 0) 1 else 0, text.toDoubleOrNull() != null)
             },
             null,
         )
     }
     val colCount = rows.maxOfOrNull { it.size } ?: 0
-    val sheet = Sheet(
-        name = "",
-        rows = sheetRows.filter { it.cells.isNotEmpty() },
-        rowCount = rows.size,
-        colCount = colCount,
-        colWidths = emptyMap(),
-        defaultColWidth = CsvColumnWidthChars,
-        hiddenRows = emptySet(),
-        merges = emptyList(),
-    )
+    val sheet =
+        Sheet(
+            name = "",
+            rows = sheetRows.filter { it.cells.isNotEmpty() },
+            rowCount = rows.size,
+            colCount = colCount,
+            colWidths = emptyMap(),
+            defaultColWidth = CsvColumnWidthChars,
+            hiddenRows = emptySet(),
+            merges = emptyList(),
+        )
     return Workbook(listOf(sheet), listOf(CellStyle.Default, header), truncated = false)
 }
 
@@ -139,8 +141,10 @@ fun SpreadsheetView(workbook: Workbook, topPadding: Dp, modifier: Modifier = Mod
     }
 }
 
-/** Sizes at zoom 1, in dp, from the sheet's own units: Excel's widths count characters of the
- * default font, about 7px each plus 5px of padding, and heights are in points. */
+/**
+ * Sizes at zoom 1, in dp, from the sheet's own units: Excel's widths count characters of the
+ * default font, about 7px each plus 5px of padding, and heights are in points.
+ */
 private const val PxPerChar = 7f
 private const val ColumnPadding = 5f
 private val MinRowHeight: Dp
@@ -162,18 +166,20 @@ private fun SheetGrid(sheet: Sheet, styles: List<CellStyle>, modifier: Modifier)
     val measurer = rememberTextMeasurer(cacheSize = TextCacheSize)
     val scope = rememberCoroutineScope()
 
-    // Column edges in px at the current zoom; edges[c] is column c's left edge after the row header.
+    // Column edges in px at the current zoom; edges[c] is column c's left edge after the row
+    // header.
     // A few empty columns follow the used ones, as in a spreadsheet, for text to spill into.
     val columns = sheet.colCount + TrailingColumns
-    val edges = remember(sheet, zoom, density) {
-        FloatArray(columns + 1).also { e ->
-            for (c in 0 until columns) {
-                val chars = sheet.colWidth(c)
-                val widthDp = if (chars <= 0f) 0f else chars * PxPerChar + ColumnPadding
-                e[c + 1] = e[c] + with(density) { widthDp.dp.toPx() } * zoom
+    val edges =
+        remember(sheet, zoom, density) {
+            FloatArray(columns + 1).also { e ->
+                for (c in 0 until columns) {
+                    val chars = sheet.colWidth(c)
+                    val widthDp = if (chars <= 0f) 0f else chars * PxPerChar + ColumnPadding
+                    e[c + 1] = e[c] + with(density) { widthDp.dp.toPx() } * zoom
+                }
             }
         }
-    }
     val rowHeaderPx = with(density) { RowHeaderWidth.toPx() } * zoom.coerceAtLeast(1f)
     val headerPx = with(density) { HeaderHeight.toPx() } * zoom.coerceAtLeast(1f)
     val maxScrollX = (edges.last() - (viewport.width - rowHeaderPx)).coerceAtLeast(0f)
@@ -187,18 +193,20 @@ private fun SheetGrid(sheet: Sheet, styles: List<CellStyle>, modifier: Modifier)
     }
 
     val merges = remember(sheet) { MergeIndex(sheet.merges) }
-    val look = SheetLook(
-        background = MaterialTheme.colorScheme.background,
-        text = MaterialTheme.colorScheme.onSurface,
-        headerBackground = MaterialTheme.colorScheme.surfaceContainer,
-        headerText = MaterialTheme.colorScheme.onSurfaceVariant,
-        grid = MaterialTheme.colorScheme.outlineVariant,
-        ink = DocumentColors.ink,
-        paper = DocumentColors.paper,
-        textSize = MaterialTheme.typography.bodySmall.fontSize,
-        cellPadding = dimensionResource(R.dimen.sheet_cell_padding),
-    )
-    val sheetDescription = stringResource(R.string.viewer_sheet_description, sheet.rowCount, sheet.colCount)
+    val look =
+        SheetLook(
+            background = MaterialTheme.colorScheme.background,
+            text = MaterialTheme.colorScheme.onSurface,
+            headerBackground = MaterialTheme.colorScheme.surfaceContainer,
+            headerText = MaterialTheme.colorScheme.onSurfaceVariant,
+            grid = MaterialTheme.colorScheme.outlineVariant,
+            ink = DocumentColors.ink,
+            paper = DocumentColors.paper,
+            textSize = MaterialTheme.typography.bodySmall.fontSize,
+            cellPadding = dimensionResource(R.dimen.sheet_cell_padding),
+        )
+    val sheetDescription =
+        stringResource(R.string.viewer_sheet_description, sheet.rowCount, sheet.colCount)
 
     Box(
         modifier
@@ -216,11 +224,13 @@ private fun SheetGrid(sheet: Sheet, styles: List<CellStyle>, modifier: Modifier)
                                 val old = zoom
                                 val new = (old * factor).coerceIn(MinZoom, MaxZoom)
                                 val focusX = event.calculateCentroid().x - rowHeaderPx
-                                scrollX = ((scrollX + focusX) * (new / old) - focusX).coerceAtLeast(0f)
+                                scrollX =
+                                    ((scrollX + focusX) * (new / old) - focusX).coerceAtLeast(0f)
                                 zoom = new
                                 // Keep roughly the same rows in view as they grow or shrink.
                                 val first = listState.firstVisibleItemIndex
-                                val offset = (listState.firstVisibleItemScrollOffset * (new / old)).toInt()
+                                val offset =
+                                    (listState.firstVisibleItemScrollOffset * (new / old)).toInt()
                                 scope.launch { listState.scrollToItem(first, offset) }
                             }
                             event.changes.forEach { it.consume() }
@@ -228,23 +238,38 @@ private fun SheetGrid(sheet: Sheet, styles: List<CellStyle>, modifier: Modifier)
                     } while (event.changes.any { it.pressed })
                 }
             }
-            .scrollable(horizontal, Orientation.Horizontal),
+            .scrollable(horizontal, Orientation.Horizontal)
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = with(density) { headerPx.toDp() }, bottom = PvotSpacing.L),
+            contentPadding =
+                PaddingValues(top = with(density) { headerPx.toDp() }, bottom = PvotSpacing.L),
         ) {
             items(count = sheet.rowCount, key = { it }) { r ->
                 if (r in sheet.hiddenRows) {
                     Spacer(Modifier.height(Dp.Hairline))
                 } else {
-                    val heightPx = max(
-                        with(density) { MinRowHeight.toPx() },
-                        sheet.row(r)?.heightPt?.let { with(density) { (it * PtToDp).dp.toPx() } } ?: 0f,
-                    ) * zoom
+                    val heightPx =
+                        max(
+                            with(density) { MinRowHeight.toPx() },
+                            sheet.row(r)?.heightPt?.let {
+                                with(density) { (it * PtToDp).dp.toPx() }
+                            } ?: 0f,
+                        ) * zoom
                     Canvas(Modifier.fillMaxWidth().height(with(density) { heightPx.toDp() })) {
-                        drawSheetRow(sheet, r, styles, edges, scrollX, rowHeaderPx, zoom, measurer, look, merges)
+                        drawSheetRow(
+                            sheet,
+                            r,
+                            styles,
+                            edges,
+                            scrollX,
+                            rowHeaderPx,
+                            zoom,
+                            measurer,
+                            look,
+                            merges,
+                        )
                     }
                 }
             }
@@ -279,18 +304,24 @@ private class MergeIndex(merges: List<CellRange>) {
 
     // Every row a merge spans, so a lookup only checks the merges on that row; spans are capped,
     // since a merge down a whole column would otherwise list a million rows.
-    private val byRow: Map<Int, List<CellRange>> = HashMap<Int, MutableList<CellRange>>().also { map ->
-        for (m in merges) {
-            for (r in m.firstRow..minOf(m.lastRow, m.firstRow + MaxMergeRows)) map.getOrPut(r) { ArrayList() }.add(m)
+    private val byRow: Map<Int, List<CellRange>> =
+        HashMap<Int, MutableList<CellRange>>().also { map ->
+            for (m in merges) {
+                for (r in m.firstRow..minOf(m.lastRow, m.firstRow + MaxMergeRows)) map.getOrPut(r) {
+                        ArrayList()
+                    }
+                    .add(m)
+            }
         }
-    }
 
-    fun startingAt(row: Int, col: Int): CellRange? = byStartRow[row]?.firstOrNull { it.firstCol == col }
+    fun startingAt(row: Int, col: Int): CellRange? =
+        byStartRow[row]?.firstOrNull { it.firstCol == col }
 
     /** Whether ([row], [col]) is inside a merge but not its top-left cell. */
-    fun covered(row: Int, col: Int): Boolean = byRow[row]?.any {
-        col in it.firstCol..it.lastCol && !(row == it.firstRow && col == it.firstCol)
-    } ?: false
+    fun covered(row: Int, col: Int): Boolean =
+        byRow[row]?.any {
+            col in it.firstCol..it.lastCol && !(row == it.firstRow && col == it.firstCol)
+        } ?: false
 
     val isEmpty: Boolean = merges.isEmpty()
 }
@@ -318,7 +349,12 @@ private fun DrawScope.drawColumnHeader(
     look: SheetLook,
 ) {
     drawRect(look.headerBackground)
-    val style = TextStyle(fontSize = look.textSize * zoom.coerceAtLeast(1f), color = look.headerText, textAlign = TextAlign.Center)
+    val style =
+        TextStyle(
+            fontSize = look.textSize * zoom.coerceAtLeast(1f),
+            color = look.headerText,
+            textAlign = TextAlign.Center,
+        )
     clipRect(left = rowHeaderPx) {
         var c = firstColumnAt(edges, scrollX)
         while (c < edges.size - 1) {
@@ -326,7 +362,17 @@ private fun DrawScope.drawColumnHeader(
             if (left > size.width) break
             val width = edges[c + 1] - edges[c]
             if (width > 0f) {
-                drawCellText(measurer, columnName(c), style, left, 0f, width, size.height, wrap = false, align = TextAlign.Center)
+                drawCellText(
+                    measurer,
+                    columnName(c),
+                    style,
+                    left,
+                    0f,
+                    width,
+                    size.height,
+                    wrap = false,
+                    align = TextAlign.Center,
+                )
                 drawLine(look.grid, Offset(left + width, 0f), Offset(left + width, size.height))
             }
             c++
@@ -371,40 +417,65 @@ private fun DrawScope.drawSheetRow(
             val cell = cells[i]
             val left = rowHeaderPx + edges[cell.col.coerceAtMost(edges.size - 1)] - scrollX
             if (left > size.width) break
-            if (cell.col >= edges.size - 1 || (!merges.isEmpty && merges.covered(r, cell.col))) { i++; continue }
+            if (cell.col >= edges.size - 1 || (!merges.isEmpty && merges.covered(r, cell.col))) {
+                i++
+                continue
+            }
             val style = styles.getOrElse(cell.style) { CellStyle.Default }
             val merge = if (merges.isEmpty) null else merges.startingAt(r, cell.col)
             val ownRight = edges[(merge?.lastCol ?: cell.col).coerceAtMost(edges.size - 2) + 1]
             val ownWidth = ownRight - edges[cell.col]
-            if (ownWidth <= 0f) { i++; continue }
+            if (ownWidth <= 0f) {
+                i++
+                continue
+            }
             style.fill?.let { drawRect(Color(it), Offset(left, 0f), Size(ownWidth, size.height)) }
             if (cell.text.isNotEmpty()) {
-                val align = when (style.align) {
-                    CellAlign.Start -> TextAlign.Start
-                    CellAlign.Center -> TextAlign.Center
-                    CellAlign.End -> TextAlign.End
-                    CellAlign.Auto -> if (cell.numeric) TextAlign.End else TextAlign.Start
-                }
+                val align =
+                    when (style.align) {
+                        CellAlign.Start -> TextAlign.Start
+                        CellAlign.Center -> TextAlign.Center
+                        CellAlign.End -> TextAlign.End
+                        CellAlign.Auto -> if (cell.numeric) TextAlign.End else TextAlign.Start
+                    }
                 // Text that doesn't fit spills over empty neighbours to the right, as in a
                 // spreadsheet; numbers, wrapped text and centered text stay in their cell.
-                val spills = !cell.numeric && !style.wrap && align == TextAlign.Start && merge == null
+                val spills =
+                    !cell.numeric && !style.wrap && align == TextAlign.Start && merge == null
                 val nextCol = cells.getOrNull(i + 1)?.col ?: (edges.size - 1)
-                val drawWidth = if (spills) edges[nextCol.coerceAtMost(edges.size - 1)] - edges[cell.col] else ownWidth
-                val textStyle = TextStyle(
-                    fontSize = textSize,
-                    color = readableTextColor(style, look),
-                    fontWeight = if (style.bold) FontWeight.Bold else FontWeight.Normal,
-                    fontStyle = if (style.italic) FontStyle.Italic else FontStyle.Normal,
-                    textDecoration = when {
-                        style.underline && style.strike -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
-                        style.underline -> TextDecoration.Underline
-                        style.strike -> TextDecoration.LineThrough
-                        else -> null
-                    },
-                    textAlign = align,
-                )
+                val drawWidth =
+                    if (spills) edges[nextCol.coerceAtMost(edges.size - 1)] - edges[cell.col]
+                    else ownWidth
+                val textStyle =
+                    TextStyle(
+                        fontSize = textSize,
+                        color = readableTextColor(style, look),
+                        fontWeight = if (style.bold) FontWeight.Bold else FontWeight.Normal,
+                        fontStyle = if (style.italic) FontStyle.Italic else FontStyle.Normal,
+                        textDecoration =
+                            when {
+                                style.underline && style.strike ->
+                                    TextDecoration.combine(
+                                        listOf(TextDecoration.Underline, TextDecoration.LineThrough)
+                                    )
+                                style.underline -> TextDecoration.Underline
+                                style.strike -> TextDecoration.LineThrough
+                                else -> null
+                            },
+                        textAlign = align,
+                    )
                 clipRect(left = left, right = left + drawWidth) {
-                    drawCellText(measurer, cell.text, textStyle, left + pad, 0f, drawWidth - pad * 2, size.height, style.wrap, align)
+                    drawCellText(
+                        measurer,
+                        cell.text,
+                        textStyle,
+                        left + pad,
+                        0f,
+                        drawWidth - pad * 2,
+                        size.height,
+                        style.wrap,
+                        align,
+                    )
                 }
             }
             i++
@@ -414,8 +485,17 @@ private fun DrawScope.drawSheetRow(
     drawCellText(
         measurer,
         (r + 1).toString(),
-        TextStyle(fontSize = look.textSize * zoom.coerceAtLeast(1f), color = look.headerText, textAlign = TextAlign.Center),
-        0f, 0f, rowHeaderPx, size.height, wrap = false, align = TextAlign.Center,
+        TextStyle(
+            fontSize = look.textSize * zoom.coerceAtLeast(1f),
+            color = look.headerText,
+            textAlign = TextAlign.Center,
+        ),
+        0f,
+        0f,
+        rowHeaderPx,
+        size.height,
+        wrap = false,
+        align = TextAlign.Center,
     )
     drawLine(look.grid, Offset(rowHeaderPx, 0f), Offset(rowHeaderPx, size.height))
     drawLine(look.grid, Offset(0f, size.height), Offset(rowHeaderPx, size.height))
@@ -450,14 +530,15 @@ private fun DrawScope.drawCellText(
     align: TextAlign,
 ) {
     if (width <= 1f || height <= 1f) return
-    val layout: TextLayoutResult = measurer.measure(
-        text = if (wrap) text else text.replace('\n', ' '),
-        style = style.copy(textAlign = align),
-        overflow = TextOverflow.Clip,
-        softWrap = wrap,
-        maxLines = if (wrap) Int.MAX_VALUE else 1,
-        constraints = Constraints(minWidth = width.toInt(), maxWidth = width.toInt()),
-    )
+    val layout: TextLayoutResult =
+        measurer.measure(
+            text = if (wrap) text else text.replace('\n', ' '),
+            style = style.copy(textAlign = align),
+            overflow = TextOverflow.Clip,
+            softWrap = wrap,
+            maxLines = if (wrap) Int.MAX_VALUE else 1,
+            constraints = Constraints(minWidth = width.toInt(), maxWidth = width.toInt()),
+        )
     val y = if (wrap) top else top + (height - layout.size.height) / 2f
     drawText(layout, topLeft = Offset(left, y))
 }

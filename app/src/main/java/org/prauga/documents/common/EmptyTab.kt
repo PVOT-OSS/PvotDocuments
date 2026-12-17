@@ -22,18 +22,18 @@ internal fun EmptyTab(
     topPadding: Dp,
     @DrawableRes iconRes: Int,
     message: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     PvotScreen(
         modifier = modifier,
         state = state,
-        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding)
+        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding),
     ) {
         item {
             Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                 PvotEmptyContent(
                     message = message,
-                    icon = { Icon(painterResource(iconRes), contentDescription = null) }
+                    icon = { Icon(painterResource(iconRes), contentDescription = null) },
                 )
             }
         }

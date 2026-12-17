@@ -4,12 +4,14 @@
 
 package org.prauga.documents.library.data
 
+import javax.inject.Inject
 import org.prauga.documents.common.ViewerTarget
 import org.prauga.documents.common.viewerFormat
-import javax.inject.Inject
 
 /** Records the document at the top of recents unless it has no viewer or can't be read. */
-class DocumentOpener @Inject constructor(
+class DocumentOpener
+@Inject
+constructor(
     private val documentsRepository: DocumentsRepository,
     private val libraryRepository: LibraryRepository,
 ) {

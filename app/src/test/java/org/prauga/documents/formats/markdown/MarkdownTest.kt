@@ -12,7 +12,7 @@ class MarkdownTest {
     fun readsHeadingsWithTheirLevel() {
         assertEquals(
             listOf(MarkdownBlock.Heading(1, "Title"), MarkdownBlock.Heading(3, "Part")),
-            parseMarkdown("# Title\n### Part")
+            parseMarkdown("# Title\n### Part"),
         )
     }
 
@@ -20,7 +20,7 @@ class MarkdownTest {
     fun joinsConsecutiveLinesIntoOneParagraph() {
         assertEquals(
             listOf(MarkdownBlock.Paragraph("one two"), MarkdownBlock.Paragraph("three")),
-            parseMarkdown("one\n  two\n\nthree")
+            parseMarkdown("one\n  two\n\nthree"),
         )
     }
 
@@ -33,7 +33,7 @@ class MarkdownTest {
                 MarkdownBlock.Paragraph("text"),
                 MarkdownBlock.ListItem(ordered = true, number = 1, text = "c"),
             ),
-            parseMarkdown("5. a\n6) b\ntext\n9. c")
+            parseMarkdown("5. a\n6) b\ntext\n9. c"),
         )
     }
 
@@ -47,7 +47,7 @@ class MarkdownTest {
                 MarkdownBlock.Rule,
                 MarkdownBlock.Rule,
             ),
-            parseMarkdown("- dash\n* star\n> quoted\n---\n_ _ _")
+            parseMarkdown("- dash\n* star\n> quoted\n---\n_ _ _"),
         )
     }
 
@@ -55,7 +55,7 @@ class MarkdownTest {
     fun keepsFencedCodeAsWritten() {
         assertEquals(
             listOf(MarkdownBlock.CodeBlock("# not a heading\n  indented")),
-            parseMarkdown("```kotlin\n# not a heading\n  indented\n```")
+            parseMarkdown("```kotlin\n# not a heading\n  indented\n```"),
         )
     }
 

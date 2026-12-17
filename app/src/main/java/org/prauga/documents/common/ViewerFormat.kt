@@ -19,11 +19,39 @@ enum class ViewerFormat {
     Binary,
 }
 
-private val CodeExtensions = setOf(
-    "kt", "kts", "java", "py", "js", "ts", "jsx", "tsx", "c", "cpp", "h", "hpp", "cs", "go", "rs",
-    "rb", "php", "swift", "sh", "bash", "yml", "yaml", "toml", "xml", "gradle", "properties", "ini",
-    "css", "scss", "sql"
-)
+private val CodeExtensions =
+    setOf(
+        "kt",
+        "kts",
+        "java",
+        "py",
+        "js",
+        "ts",
+        "jsx",
+        "tsx",
+        "c",
+        "cpp",
+        "h",
+        "hpp",
+        "cs",
+        "go",
+        "rs",
+        "rb",
+        "php",
+        "swift",
+        "sh",
+        "bash",
+        "yml",
+        "yaml",
+        "toml",
+        "xml",
+        "gradle",
+        "properties",
+        "ini",
+        "css",
+        "scss",
+        "sql",
+    )
 
 /** Extension first, MIME type as a fallback, for the same reason as [documentKind]. */
 fun viewerFormat(name: String, mimeType: String): ViewerFormat {
@@ -51,7 +79,8 @@ fun viewerFormat(name: String, mimeType: String): ViewerFormat {
         mimeType == "application/epub+zip" -> ViewerFormat.Epub
         mimeType.contains("presentationml.presentation") ||
             mimeType == "application/vnd.oasis.opendocument.presentation" -> ViewerFormat.Slides
-        mimeType.contains("spreadsheetml") || mimeType.equals("application/vnd.ms-excel.sheet.macroEnabled.12", ignoreCase = true) ||
+        mimeType.contains("spreadsheetml") ||
+            mimeType.equals("application/vnd.ms-excel.sheet.macroEnabled.12", ignoreCase = true) ||
             mimeType == "application/vnd.oasis.opendocument.spreadsheet" -> ViewerFormat.Spreadsheet
         mimeType.startsWith("text/") -> ViewerFormat.PlainText
         else -> ViewerFormat.Binary

@@ -11,7 +11,10 @@ class SpreadsheetTest {
 
     @Test
     fun namesColumnsLikeASpreadsheet() {
-        assertEquals(listOf("A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"), listOf(0, 25, 26, 51, 52, 701, 702).map(::columnName))
+        assertEquals(
+            listOf("A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"),
+            listOf(0, 25, 26, 51, 52, 701, 702).map(::columnName),
+        )
     }
 
     @Test

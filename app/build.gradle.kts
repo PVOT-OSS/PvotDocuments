@@ -14,7 +14,6 @@ android {
         applicationId = "org.prauga.documents"
         versionCode = computedVersionCode
         versionName = computedVersionName
-
     }
 
     buildTypes {
@@ -23,7 +22,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }

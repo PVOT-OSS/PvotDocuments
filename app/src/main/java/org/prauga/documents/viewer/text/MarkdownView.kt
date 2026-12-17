@@ -40,7 +40,9 @@ import org.prauga.documents.R
 import org.prauga.documents.formats.markdown.MarkdownBlock
 import org.prauga.documents.formats.markdown.parseMarkdown
 
-/** One block per list row, so a long document scrolls lazily rather than laying out as one [Text]. */
+/**
+ * One block per list row, so a long document scrolls lazily rather than laying out as one [Text].
+ */
 @Composable
 fun MarkdownView(text: String, topPadding: Dp, modifier: Modifier = Modifier) {
     val blocks = remember(text) { parseMarkdown(text) }
@@ -48,12 +50,13 @@ fun MarkdownView(text: String, topPadding: Dp, modifier: Modifier = Modifier) {
     SelectionContainer {
         LazyColumn(
             modifier = modifier,
-            contentPadding = PaddingValues(
-                top = topPadding + PvotSpacing.L,
-                start = PvotSpacing.L,
-                end = PvotSpacing.L,
-                bottom = PvotSpacing.L
-            )
+            contentPadding =
+                PaddingValues(
+                    top = topPadding + PvotSpacing.L,
+                    start = PvotSpacing.L,
+                    end = PvotSpacing.L,
+                    bottom = PvotSpacing.L,
+                ),
         ) {
             items(blocks) { block -> MarkdownBlockView(block = block, linkColor = linkColor) }
         }
@@ -64,81 +67,100 @@ fun MarkdownView(text: String, topPadding: Dp, modifier: Modifier = Modifier) {
 private fun MarkdownBlockView(block: MarkdownBlock, linkColor: Color) {
     val codeFontSize = MaterialTheme.typography.bodySmall.fontSize
     when (block) {
-        is MarkdownBlock.Heading -> Text(
-            text = inlineMarkdown(block.text, linkColor, codeFontSize),
-            style = headingStyle(block.level),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = PvotSpacing.M, bottom = PvotSpacing.S)
-        )
-
-        is MarkdownBlock.Paragraph -> Text(
-            text = inlineMarkdown(block.text, linkColor, codeFontSize),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(vertical = PvotSpacing.XS)
-        )
-
-        is MarkdownBlock.ListItem -> Text(
-            text = buildAnnotatedString {
-                append(if (block.ordered) "${block.number}.  " else "•  ")
-                append(inlineMarkdown(block.text, linkColor, codeFontSize))
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = PvotSpacing.S, top = PvotSpacing.XS, bottom = PvotSpacing.XS)
-        )
-
-        is MarkdownBlock.CodeBlock -> Box(
-            modifier = Modifier
-                .padding(vertical = PvotSpacing.S)
-                .background(MaterialTheme.colorScheme.surfaceVariant, PvotShapes.Small)
-                .horizontalScroll(rememberScrollState())
-        ) {
+        is MarkdownBlock.Heading ->
             Text(
-                text = block.text,
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(PvotSpacing.M)
+                text = inlineMarkdown(block.text, linkColor, codeFontSize),
+                style = headingStyle(block.level),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(top = PvotSpacing.M, bottom = PvotSpacing.S),
             )
-        }
 
-        is MarkdownBlock.Quote -> Row(modifier = Modifier.padding(vertical = PvotSpacing.XS)) {
-            Box(
-                modifier = Modifier
-                    .width(dimensionResource(R.dimen.markdown_quote_bar_width))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
+        is MarkdownBlock.Paragraph ->
             Text(
                 text = inlineMarkdown(block.text, linkColor, codeFontSize),
                 style = MaterialTheme.typography.bodyMedium,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = PvotSpacing.S)
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(vertical = PvotSpacing.XS),
             )
-        }
 
-        MarkdownBlock.Rule -> HorizontalDivider(modifier = Modifier.padding(vertical = PvotSpacing.S))
+        is MarkdownBlock.ListItem ->
+            Text(
+                text =
+                    buildAnnotatedString {
+                        append(if (block.ordered) "${block.number}.  " else "•  ")
+                        append(inlineMarkdown(block.text, linkColor, codeFontSize))
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier =
+                    Modifier.padding(
+                        start = PvotSpacing.S,
+                        top = PvotSpacing.XS,
+                        bottom = PvotSpacing.XS,
+                    ),
+            )
+
+        is MarkdownBlock.CodeBlock ->
+            Box(
+                modifier =
+                    Modifier.padding(vertical = PvotSpacing.S)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, PvotShapes.Small)
+                        .horizontalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = block.text,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(PvotSpacing.M),
+                )
+            }
+
+        is MarkdownBlock.Quote ->
+            Row(modifier = Modifier.padding(vertical = PvotSpacing.XS)) {
+                Box(
+                    modifier =
+                        Modifier.width(dimensionResource(R.dimen.markdown_quote_bar_width))
+                            .background(MaterialTheme.colorScheme.primary)
+                )
+                Text(
+                    text = inlineMarkdown(block.text, linkColor, codeFontSize),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = PvotSpacing.S),
+                )
+            }
+
+        MarkdownBlock.Rule ->
+            HorizontalDivider(modifier = Modifier.padding(vertical = PvotSpacing.S))
     }
 }
 
 @Composable
-private fun headingStyle(level: Int) = when (level) {
-    1 -> MaterialTheme.typography.headlineMedium
-    2 -> MaterialTheme.typography.headlineSmall
-    3 -> MaterialTheme.typography.titleLarge
-    4 -> MaterialTheme.typography.titleMedium
-    5 -> MaterialTheme.typography.titleSmall
-    else -> MaterialTheme.typography.labelLarge
-}
+private fun headingStyle(level: Int) =
+    when (level) {
+        1 -> MaterialTheme.typography.headlineMedium
+        2 -> MaterialTheme.typography.headlineSmall
+        3 -> MaterialTheme.typography.titleLarge
+        4 -> MaterialTheme.typography.titleMedium
+        5 -> MaterialTheme.typography.titleSmall
+        else -> MaterialTheme.typography.labelLarge
+    }
 
-private val InlineRegex = Regex(
-    "\\*\\*(.+?)\\*\\*|__(.+?)__|`(.+?)`|\\[(.+?)]\\((.+?)\\)|\\*(.+?)\\*|_(.+?)_"
-)
+private val InlineRegex =
+    Regex("\\*\\*(.+?)\\*\\*|__(.+?)__|`(.+?)`|\\[(.+?)]\\((.+?)\\)|\\*(.+?)\\*|_(.+?)_")
 
-/** The block parser leaves inline markers in the line; they're styled here, where theme colors are known. */
-private fun inlineMarkdown(line: String, linkColor: Color, codeFontSize: TextUnit): AnnotatedString = buildAnnotatedString {
+/**
+ * The block parser leaves inline markers in the line; they're styled here, where theme colors are
+ * known.
+ */
+private fun inlineMarkdown(
+    line: String,
+    linkColor: Color,
+    codeFontSize: TextUnit,
+): AnnotatedString = buildAnnotatedString {
     var last = 0
     for (match in InlineRegex.findAll(line)) {
         if (match.range.first > last) append(line.substring(last, match.range.first))
@@ -149,16 +171,22 @@ private fun inlineMarkdown(line: String, linkColor: Color, codeFontSize: TextUni
         val linkUrl = groups[5]
         val italic = groups[6] ?: groups[7]
         when {
-            bold != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold.value) }
-            code != null -> withStyle(
-                SpanStyle(fontFamily = FontFamily.Monospace, fontSize = codeFontSize)
-            ) { append(code.value) }
-            linkText != null && linkUrl != null -> withLink(LinkAnnotation.Url(linkUrl.value)) {
-                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
-                    append(linkText.value)
+            bold != null ->
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold.value) }
+            code != null ->
+                withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = codeFontSize)) {
+                    append(code.value)
                 }
-            }
-            italic != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(italic.value) }
+            linkText != null && linkUrl != null ->
+                withLink(LinkAnnotation.Url(linkUrl.value)) {
+                    withStyle(
+                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                    ) {
+                        append(linkText.value)
+                    }
+                }
+            italic != null ->
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(italic.value) }
         }
         last = match.range.last + 1
     }

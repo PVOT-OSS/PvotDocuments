@@ -6,14 +6,16 @@ package org.prauga.documents.common.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.prauga.documents.common.coroutines.IoDispatcher
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
-class DocumentsPreferences @Inject constructor(
+class DocumentsPreferences
+@Inject
+constructor(
     @ApplicationContext private val context: Context,
     @IoDispatcher private val io: CoroutineDispatcher,
 ) {

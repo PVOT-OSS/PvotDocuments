@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +25,12 @@ import org.prauga.documents.library.data.DocumentsRepository
 import org.prauga.documents.library.data.LibraryRepository
 import org.prauga.documents.library.data.OpenResult
 import org.prauga.documents.settings.data.SettingsRepository
-import javax.inject.Inject
 
 /** Asks once whether to copy incoming documents into the app's own storage, then remembers it. */
 @HiltViewModel
-class IncomingDocumentViewModel @Inject constructor(
+class IncomingDocumentViewModel
+@Inject
+constructor(
     private val documentsRepository: DocumentsRepository,
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
@@ -50,11 +52,13 @@ class IncomingDocumentViewModel @Inject constructor(
 
     private fun handle(uri: Uri, fallbackName: String) {
         viewModelScope.launch {
-            val name = documentsRepository.documentInfo(uri)?.name
-                ?: uri.lastPathSegment?.substringAfterLast('/')
-                ?: fallbackName
+            val name =
+                documentsRepository.documentInfo(uri)?.name
+                    ?: uri.lastPathSegment?.substringAfterLast('/')
+                    ?: fallbackName
             val incoming = Pending(uri, name)
-            val autosave = settingsRepository.settings.filterNotNull().first().autosaveOpenedDocuments
+            val autosave =
+                settingsRepository.settings.filterNotNull().first().autosaveOpenedDocuments
             if (autosave == null) {
                 pending = incoming
                 mutableState.value = IncomingUiState.AskAutosave(name)
@@ -74,20 +78,27 @@ class IncomingDocumentViewModel @Inject constructor(
 
     private suspend fun open(incoming: Pending, autosave: Boolean) {
         val (uri, name) = incoming
-        val saved = if (autosave) {
-            val recentUris = libraryRepository.library.filterNotNull().first().recentDocuments.map { it.uri }
-            documentsRepository.copyToAppStorage(uri, name, preferredUris = recentUris)
-        } else {
-            null
-        }
-        val entry = saved ?: documentsRepository.documentInfo(uri)?.takeIf { documentsRepository.canRead(uri) }
-        val target = if (entry != null) {
-            (documentOpener.open(entry) as? OpenResult.Opened)?.target
-        } else {
-            // Nothing to record: a grant that has already expired, say. The viewer still opens,
-            // to say it couldn't read the document, rather than the app doing nothing at all.
-            ViewerTarget(uri, name, viewerFormat(name, documentsRepository.mimeType(uri)))
-        }
+        val saved =
+            if (autosave) {
+                val recentUris =
+                    libraryRepository.library.filterNotNull().first().recentDocuments.map { it.uri }
+                documentsRepository.copyToAppStorage(uri, name, preferredUris = recentUris)
+            } else {
+                null
+            }
+        val entry =
+            saved
+                ?: documentsRepository.documentInfo(uri)?.takeIf {
+                    documentsRepository.canRead(uri)
+                }
+        val target =
+            if (entry != null) {
+                (documentOpener.open(entry) as? OpenResult.Opened)?.target
+            } else {
+                // Nothing to record: a grant that has already expired, say. The viewer still opens,
+                // to say it couldn't read the document, rather than the app doing nothing at all.
+                ViewerTarget(uri, name, viewerFormat(name, documentsRepository.mimeType(uri)))
+            }
         target?.let { effectChannel.send(IncomingEffect.OpenViewer(it)) }
         effectChannel.send(IncomingEffect.Handled)
     }

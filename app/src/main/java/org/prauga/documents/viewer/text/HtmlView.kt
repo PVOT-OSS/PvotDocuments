@@ -39,16 +39,19 @@ fun HtmlView(html: String, topPadding: Dp, modifier: Modifier = Modifier) {
             text = annotated,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = modifier
-                .verticalScroll(rememberScrollState())
-                .padding(top = topPadding)
-                .padding(PvotSpacing.L)
+            modifier =
+                modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = topPadding)
+                    .padding(PvotSpacing.L),
         )
     }
 }
 
-/** Only character-level spans are carried over; layout spans such as bullets, quotes or images have
- * no [AnnotatedString] equivalent, so those render as plain paragraph breaks. */
+/**
+ * Only character-level spans are carried over; layout spans such as bullets, quotes or images have
+ * no [AnnotatedString] equivalent, so those render as plain paragraph breaks.
+ */
 private fun htmlToAnnotatedString(html: String, linkColor: Color): AnnotatedString {
     val spanned = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT)
     return buildAnnotatedString {
@@ -58,18 +61,34 @@ private fun htmlToAnnotatedString(html: String, linkColor: Color): AnnotatedStri
             val end = spanned.getSpanEnd(span)
             if (start < 0 || end < 0 || start >= end) continue
             when (span) {
-                is StyleSpan -> when (span.style) {
-                    Typeface.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
-                    Typeface.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
-                    Typeface.BOLD_ITALIC -> addStyle(
-                        SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic), start, end
-                    )
-                }
-                is UnderlineSpan -> addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
-                is StrikethroughSpan -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
-                is ForegroundColorSpan -> addStyle(SpanStyle(color = Color(span.foregroundColor)), start, end)
+                is StyleSpan ->
+                    when (span.style) {
+                        Typeface.BOLD ->
+                            addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+                        Typeface.ITALIC ->
+                            addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+                        Typeface.BOLD_ITALIC ->
+                            addStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Bold,
+                                    fontStyle = FontStyle.Italic,
+                                ),
+                                start,
+                                end,
+                            )
+                    }
+                is UnderlineSpan ->
+                    addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, end)
+                is StrikethroughSpan ->
+                    addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, end)
+                is ForegroundColorSpan ->
+                    addStyle(SpanStyle(color = Color(span.foregroundColor)), start, end)
                 is URLSpan -> {
-                    addStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline), start, end)
+                    addStyle(
+                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                        start,
+                        end,
+                    )
                     addLink(LinkAnnotation.Url(span.url), start, end)
                 }
             }

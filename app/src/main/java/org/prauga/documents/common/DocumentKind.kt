@@ -29,42 +29,62 @@ enum class DocumentKind(@param:ColorRes private val colorRes: Int?) {
     fun color(): Color = colorRes?.let { colorResource(it) } ?: MaterialTheme.colorScheme.primary
 
     val labelRes: Int
-        get() = when (this) {
-            Pdf -> R.string.document_kind_pdf
-            Word -> R.string.document_kind_word
-            Spreadsheet -> R.string.document_kind_spreadsheet
-            Presentation -> R.string.document_kind_presentation
-            Html -> R.string.document_kind_html
-            Book -> R.string.document_kind_book
-            PlainText -> R.string.document_kind_text
-            Other -> R.string.document_kind_other
-        }
+        get() =
+            when (this) {
+                Pdf -> R.string.document_kind_pdf
+                Word -> R.string.document_kind_word
+                Spreadsheet -> R.string.document_kind_spreadsheet
+                Presentation -> R.string.document_kind_presentation
+                Html -> R.string.document_kind_html
+                Book -> R.string.document_kind_book
+                PlainText -> R.string.document_kind_text
+                Other -> R.string.document_kind_other
+            }
 }
 
 /** Extension first: a provider sometimes reports [mimeType] as `application/octet-stream`. */
 fun documentKind(name: String, mimeType: String): DocumentKind =
     when (name.substringAfterLast('.', missingDelimiterValue = "").lowercase()) {
         "pdf" -> DocumentKind.Pdf
-        "doc", "docx", "odt" -> DocumentKind.Word
-        "xls", "xlsx", "xlsm", "ods", "csv" -> DocumentKind.Spreadsheet
-        "ppt", "pptx", "odp" -> DocumentKind.Presentation
-        "html", "htm" -> DocumentKind.Html
-        "epub", "mobi", "azw3", "fb2" -> DocumentKind.Book
-        "txt", "md", "markdown" -> DocumentKind.PlainText
+        "doc",
+        "docx",
+        "odt" -> DocumentKind.Word
+        "xls",
+        "xlsx",
+        "xlsm",
+        "ods",
+        "csv" -> DocumentKind.Spreadsheet
+        "ppt",
+        "pptx",
+        "odp" -> DocumentKind.Presentation
+        "html",
+        "htm" -> DocumentKind.Html
+        "epub",
+        "mobi",
+        "azw3",
+        "fb2" -> DocumentKind.Book
+        "txt",
+        "md",
+        "markdown" -> DocumentKind.PlainText
         else -> mimeTypeKind(mimeType)
     }
 
-private fun mimeTypeKind(mimeType: String): DocumentKind = when {
-    mimeType == "application/pdf" -> DocumentKind.Pdf
-    mimeType.contains("wordprocessingml") || mimeType == "application/msword" ||
-        mimeType == "application/vnd.oasis.opendocument.text" -> DocumentKind.Word
-    mimeType.contains("spreadsheetml") || mimeType == "application/vnd.oasis.opendocument.spreadsheet" ||
-        mimeType == "text/csv" ||
-        mimeType == "application/csv" -> DocumentKind.Spreadsheet
-    mimeType.contains("presentationml") || mimeType == "application/vnd.ms-powerpoint" ||
-        mimeType == "application/vnd.oasis.opendocument.presentation" -> DocumentKind.Presentation
-    mimeType == "text/html" -> DocumentKind.Html
-    mimeType == "application/epub+zip" -> DocumentKind.Book
-    mimeType.startsWith("text/") -> DocumentKind.PlainText
-    else -> DocumentKind.Other
-}
+private fun mimeTypeKind(mimeType: String): DocumentKind =
+    when {
+        mimeType == "application/pdf" -> DocumentKind.Pdf
+        mimeType.contains("wordprocessingml") ||
+            mimeType == "application/msword" ||
+            mimeType == "application/vnd.oasis.opendocument.text" -> DocumentKind.Word
+        mimeType.contains("spreadsheetml") ||
+            mimeType == "application/vnd.oasis.opendocument.spreadsheet" ||
+            mimeType == "text/csv" ||
+            mimeType == "application/csv" -> DocumentKind.Spreadsheet
+        mimeType.contains("presentationml") ||
+            mimeType == "application/vnd.ms-powerpoint" ||
+            mimeType == "application/vnd.oasis.opendocument.presentation" ->
+            DocumentKind.Presentation
+        mimeType == "text/html" -> DocumentKind.Html
+        mimeType == "application/epub+zip" -> DocumentKind.Book
+        mimeType.startsWith("text/") -> DocumentKind.PlainText
+        else -> DocumentKind.Other
+    }

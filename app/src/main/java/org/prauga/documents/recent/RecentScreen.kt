@@ -49,7 +49,13 @@ fun RecentScreen(
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     val recent = (uiState as? UiState.Success)?.data ?: return
     if (recent.documents.isEmpty()) {
-        EmptyTab(state, topPadding, R.drawable.ic_recent, stringResource(R.string.recent_empty), modifier)
+        EmptyTab(
+            state,
+            topPadding,
+            R.drawable.ic_recent,
+            stringResource(R.string.recent_empty),
+            modifier,
+        )
         return
     }
     RecentContent(recent, viewModel::onEvent, state, topPadding, modifier)
@@ -68,28 +74,30 @@ private fun RecentContent(
     PvotScreen(
         modifier = modifier,
         state = state,
-        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding)
+        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding),
     ) {
         if (recent.kinds.size > 1) {
             item {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth().pvotReveal(0),
-                    horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S)
+                    horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
                 ) {
                     item {
                         FilterChip(
                             selected = selectedKind == null,
                             onClick = { onEvent(RecentEvent.Filter(null)) },
-                            label = { Text(stringResource(R.string.recent_filter_all)) }
+                            label = { Text(stringResource(R.string.recent_filter_all)) },
                         )
                     }
                     items(recent.kinds) { kind ->
                         FilterChip(
                             selected = selectedKind == kind,
                             onClick = {
-                                onEvent(RecentEvent.Filter(if (selectedKind == kind) null else kind))
+                                onEvent(
+                                    RecentEvent.Filter(if (selectedKind == kind) null else kind)
+                                )
                             },
-                            label = { Text(stringResource(kind.labelRes)) }
+                            label = { Text(stringResource(kind.labelRes)) },
                         )
                     }
                 }
@@ -98,13 +106,14 @@ private fun RecentContent(
         if (visibleDocuments.isEmpty()) {
             item {
                 Text(
-                    text = stringResource(
-                        R.string.recent_no_filter_results,
-                        selectedKind?.let { stringResource(it.labelRes) }.orEmpty()
-                    ),
+                    text =
+                        stringResource(
+                            R.string.recent_no_filter_results,
+                            selectedKind?.let { stringResource(it.labelRes) }.orEmpty(),
+                        ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().pvotReveal(1)
+                    modifier = Modifier.fillMaxWidth().pvotReveal(1),
                 )
             }
         } else {
@@ -119,21 +128,23 @@ private fun RecentContent(
                                     Icon(
                                         painterResource(R.drawable.ic_file_text),
                                         contentDescription = null,
-                                        tint = documentKind(document.name, document.mimeType).color()
+                                        tint =
+                                            documentKind(document.name, document.mimeType).color(),
                                     )
                                 },
                                 trailing = {
                                     PvotIconButton(
                                         icon = painterResource(R.drawable.ic_share),
-                                        contentDescription = stringResource(
-                                            R.string.manage_share_document,
-                                            document.name
-                                        ),
+                                        contentDescription =
+                                            stringResource(
+                                                R.string.manage_share_document,
+                                                document.name,
+                                            ),
                                         onClick = { onEvent(RecentEvent.Share(document)) },
-                                        size = PvotIconButtonDefaults.SmallSize
+                                        size = PvotIconButtonDefaults.SmallSize,
                                     )
                                 },
-                                onClick = { onEvent(RecentEvent.Open(document)) }
+                                onClick = { onEvent(RecentEvent.Open(document)) },
                             )
                         }
                     }

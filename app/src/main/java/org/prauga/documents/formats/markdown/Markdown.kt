@@ -16,8 +16,10 @@ private fun isRuleLine(line: String): Boolean {
     return chars.all { it == marker }
 }
 
-/** Consecutive plain lines join into one paragraph with a space. Nested lists, tables and images
- * aren't parsed as blocks. */
+/**
+ * Consecutive plain lines join into one paragraph with a space. Nested lists, tables and images
+ * aren't parsed as blocks.
+ */
 fun parseMarkdown(text: String): List<MarkdownBlock> {
     val blocks = mutableListOf<MarkdownBlock>()
     val lines = text.lines()
@@ -57,7 +59,9 @@ fun parseMarkdown(text: String): List<MarkdownBlock> {
             HeadingRegex.matches(line) -> {
                 flushParagraph()
                 val match = checkNotNull(HeadingRegex.find(line))
-                blocks.add(MarkdownBlock.Heading(match.groupValues[1].length, match.groupValues[2].trim()))
+                blocks.add(
+                    MarkdownBlock.Heading(match.groupValues[1].length, match.groupValues[2].trim())
+                )
             }
 
             line.trimStart().startsWith(">") -> {
@@ -68,7 +72,9 @@ fun parseMarkdown(text: String): List<MarkdownBlock> {
             OrderedListRegex.matches(line) -> {
                 flushParagraph()
                 val content = checkNotNull(OrderedListRegex.find(line)).groupValues[1]
-                blocks.add(MarkdownBlock.ListItem(ordered = true, number = orderedCounter, text = content))
+                blocks.add(
+                    MarkdownBlock.ListItem(ordered = true, number = orderedCounter, text = content)
+                )
                 orderedCounter++
             }
 

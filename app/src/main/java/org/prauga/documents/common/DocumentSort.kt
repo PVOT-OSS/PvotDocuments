@@ -8,7 +8,7 @@ import org.prauga.documents.library.data.DocumentEntry
 enum class DocumentSort {
     Name,
     DateNewest,
-    SizeLargest
+    SizeLargest,
 }
 
 fun <T> List<T>.sortedByDocument(sort: DocumentSort, document: (T) -> DocumentEntry): List<T> =

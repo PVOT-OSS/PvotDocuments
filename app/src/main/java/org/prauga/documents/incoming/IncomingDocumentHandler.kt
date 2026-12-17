@@ -41,7 +41,7 @@ fun IncomingDocumentHandler(
     (uiState as? IncomingUiState.AskAutosave)?.let { ask ->
         AutosavePromptDialog(
             documentName = ask.documentName,
-            onChoose = { viewModel.onEvent(IncomingEvent.ChooseAutosave(it)) }
+            onChoose = { viewModel.onEvent(IncomingEvent.ChooseAutosave(it)) },
         )
     }
 }
@@ -55,16 +55,16 @@ private fun AutosavePromptDialog(documentName: String, onChoose: (Boolean) -> Un
         onDismissRequest = {},
         dismissOnOutsideTap = false,
         title = stringResource(R.string.incoming_autosave_title),
-        message = stringResource(R.string.incoming_autosave_message, documentName)
+        message = stringResource(R.string.incoming_autosave_message, documentName),
     ) {
         PvotDialogAction(
             label = stringResource(R.string.incoming_autosave_save),
             onClick = { onChoose(true) },
-            style = PvotDialogActionStyle.Primary
+            style = PvotDialogActionStyle.Primary,
         )
         PvotDialogAction(
             label = stringResource(R.string.incoming_autosave_dont_save),
-            onClick = { onChoose(false) }
+            onClick = { onChoose(false) },
         )
     }
 }

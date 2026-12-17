@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prauga.pvot.coreui.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +36,11 @@ import org.prauga.documents.library.data.ManagedDocument
 import org.prauga.documents.library.data.OpenResult
 import org.prauga.documents.library.data.TrashedDocument
 import org.prauga.documents.settings.data.SettingsRepository
-import javax.inject.Inject
 
 @HiltViewModel
-class ManageViewModel @Inject constructor(
+class ManageViewModel
+@Inject
+constructor(
     private val documentsRepository: DocumentsRepository,
     private val libraryRepository: LibraryRepository,
     settingsRepository: SettingsRepository,
@@ -55,29 +57,41 @@ class ManageViewModel @Inject constructor(
     // Re-reads every added folder whenever the set changes or after a change to their contents;
     // each folder is a handful of files, so re-listing is simpler than patching the list.
     private val listing: Flow<Listing?> =
-        combine(libraryRepository.library.map { it?.folderUris }.distinctUntilChanged(), refreshes) { uris, _ -> uris }
+        combine(
+                libraryRepository.library.map { it?.folderUris }.distinctUntilChanged(),
+                refreshes,
+            ) { uris, _ ->
+                uris
+            }
             .map { uris -> uris?.let { list(it) } }
 
     private val view = combine(query, sort, selection, ::View)
 
     val state: StateFlow<UiState<ManageUiState>> =
-        combine(listing, libraryRepository.library, settingsRepository.settings, view) { listing, library, settings, view ->
-            if (listing == null || library == null || settings == null) return@combine UiState.Loading
-            UiState.Success(
-                ManageUiState(
-                    folders = listing.folders,
-                    documents = listing.documents,
-                    visibleDocuments = listing.documents
-                        .filter { it.document.name.contains(view.query, ignoreCase = true) }
-                        .sortedByDocument(view.sort) { it.document },
-                    trashedDocuments = library.trashedDocuments,
-                    gridView = settings.gridView,
-                    searchQuery = view.query,
-                    sort = view.sort,
-                    selectedUris = view.selection,
+        combine(listing, libraryRepository.library, settingsRepository.settings, view) {
+                listing,
+                library,
+                settings,
+                view ->
+                if (listing == null || library == null || settings == null)
+                    return@combine UiState.Loading
+                UiState.Success(
+                    ManageUiState(
+                        folders = listing.folders,
+                        documents = listing.documents,
+                        visibleDocuments =
+                            listing.documents
+                                .filter { it.document.name.contains(view.query, ignoreCase = true) }
+                                .sortedByDocument(view.sort) { it.document },
+                        trashedDocuments = library.trashedDocuments,
+                        gridView = settings.gridView,
+                        searchQuery = view.query,
+                        sort = view.sort,
+                        selectedUris = view.selection,
+                    )
                 )
-            )
-        }.stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
+            }
+            .stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
 
     fun onEvent(event: ManageEvent) {
         when (event) {
@@ -93,7 +107,8 @@ class ManageViewModel @Inject constructor(
             is ManageEvent.Create -> create(event.type, event.name)
             is ManageEvent.Search -> query.value = event.query
             is ManageEvent.Sort -> sort.value = event.sort
-            is ManageEvent.ToggleSelection -> selection.update { if (event.uri in it) it - event.uri else it + event.uri }
+            is ManageEvent.ToggleSelection ->
+                selection.update { if (event.uri in it) it - event.uri else it + event.uri }
             is ManageEvent.SelectOnly -> selection.value = setOf(event.uri)
             ManageEvent.SelectAll -> selection.value = visible().map { it.document.uri }.toSet()
             ManageEvent.ClearSelection -> selection.value = emptySet()
@@ -105,7 +120,8 @@ class ManageViewModel @Inject constructor(
     private fun visible(): List<ManagedDocument> =
         (state.value as? UiState.Success)?.data?.visibleDocuments.orEmpty()
 
-    private fun selected(): List<ManagedDocument> = visible().filter { it.document.uri in selection.value }
+    private fun selected(): List<ManagedDocument> =
+        visible().filter { it.document.uri in selection.value }
 
     private fun open(document: ManagedDocument) {
         viewModelScope.launch {
@@ -120,7 +136,9 @@ class ManageViewModel @Inject constructor(
         viewModelScope.launch {
             val shared = documents.mapNotNull { managed ->
                 val document = managed.document
-                documentsRepository.readableUri(document)?.let { SharedDocument(it, document.mimeType, document.name) }
+                documentsRepository.readableUri(document)?.let {
+                    SharedDocument(it, document.mimeType, document.name)
+                }
             }
             if (shared.isNotEmpty()) effectChannel.send(DocumentEffect.Share(shared))
         }
@@ -141,7 +159,9 @@ class ManageViewModel @Inject constructor(
             }
             selection.value = emptySet()
             refreshes.update { it + 1 }
-            message(if (failures == 0) R.string.manage_moved_to_trash else R.string.manage_delete_failed)
+            message(
+                if (failures == 0) R.string.manage_moved_to_trash else R.string.manage_delete_failed
+            )
         }
     }
 
@@ -158,7 +178,13 @@ class ManageViewModel @Inject constructor(
     private fun create(type: NewFileType, name: String) {
         val folder = (state.value as? UiState.Success)?.data?.folders?.firstOrNull() ?: return
         viewModelScope.launch {
-            val created = documentsRepository.createTextDocument(folder.treeUri, name, type.extension, type.mimeType)
+            val created =
+                documentsRepository.createTextDocument(
+                    folder.treeUri,
+                    name,
+                    type.extension,
+                    type.mimeType,
+                )
             if (created != null) {
                 refreshes.update { it + 1 }
                 message(R.string.manage_new_created)
@@ -191,7 +217,9 @@ class ManageViewModel @Inject constructor(
     private suspend fun list(folderUris: Set<String>): Listing {
         val folders = folderUris.mapNotNull { documentsRepository.folder(it.toUri()) }
         val documents = folders.flatMap { folder ->
-            documentsRepository.documentsIn(folder.treeUri).map { ManagedDocument(it, folder.treeUri) }
+            documentsRepository.documentsIn(folder.treeUri).map {
+                ManagedDocument(it, folder.treeUri)
+            }
         }
         return Listing(folders, documents)
     }

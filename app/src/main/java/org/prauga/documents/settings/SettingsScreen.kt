@@ -59,14 +59,12 @@ private fun SettingsContent(
     PvotScreen(
         modifier = modifier,
         state = state,
-        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding)
+        contentPadding = PvotScreenDefaults.contentPadding(top = topPadding),
     ) {
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_appearance),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pvotReveal(0)
+                modifier = Modifier.fillMaxWidth().pvotReveal(0),
             )
         }
         item {
@@ -76,7 +74,7 @@ private fun SettingsContent(
                         title = stringResource(R.string.settings_grid_title),
                         summary = stringResource(R.string.settings_grid_summary),
                         checked = settings.gridView,
-                        onCheckedChange = { onEvent(SettingsEvent.GridView(it)) }
+                        onCheckedChange = { onEvent(SettingsEvent.GridView(it)) },
                     )
                 }
                 item {
@@ -84,7 +82,7 @@ private fun SettingsContent(
                         title = stringResource(R.string.settings_dynamic_color_title),
                         summary = stringResource(R.string.settings_dynamic_color_summary),
                         checked = settings.dynamicColor,
-                        onCheckedChange = { onEvent(SettingsEvent.DynamicColor(it)) }
+                        onCheckedChange = { onEvent(SettingsEvent.DynamicColor(it)) },
                     )
                 }
             }
@@ -93,15 +91,13 @@ private fun SettingsContent(
             GlassIntensityCard(
                 intensity = settings.glassIntensity,
                 onIntensityChange = { onEvent(SettingsEvent.GlassIntensity(it)) },
-                modifier = Modifier.fillMaxWidth().pvotReveal(2)
+                modifier = Modifier.fillMaxWidth().pvotReveal(2),
             )
         }
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_open_with),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pvotReveal(3)
+                modifier = Modifier.fillMaxWidth().pvotReveal(3),
             )
         }
         item {
@@ -112,7 +108,7 @@ private fun SettingsContent(
                         summary = stringResource(R.string.settings_autosave_summary),
                         // Null until first chosen; shown as on until the switch pins it.
                         checked = settings.autosaveOpenedDocuments ?: true,
-                        onCheckedChange = { onEvent(SettingsEvent.AutosaveOpenedDocuments(it)) }
+                        onCheckedChange = { onEvent(SettingsEvent.AutosaveOpenedDocuments(it)) },
                     )
                 }
             }
@@ -120,9 +116,7 @@ private fun SettingsContent(
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_about),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pvotReveal(5)
+                modifier = Modifier.fillMaxWidth().pvotReveal(5),
             )
         }
         item {
@@ -132,7 +126,7 @@ private fun SettingsContent(
                         title = stringResource(R.string.settings_version_title),
                         value = BuildConfig.VERSION_NAME,
                         showChevron = false,
-                        onClick = {}
+                        onClick = {},
                     )
                 }
             }
@@ -150,28 +144,24 @@ private fun GlassIntensityCard(
     val max = PvotGlassDefaults.maxIntensity()
     PvotListGroup(
         modifier = modifier,
-        title = stringResource(R.string.settings_glass_title)
+        title = stringResource(R.string.settings_glass_title),
     ) {
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(PvotSpacing.L)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(PvotSpacing.L)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(glassSubtitleRes()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(glassLabelRes(intensity.coerceAtMost(max))),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 if (max > 0f) {
@@ -179,7 +169,7 @@ private fun GlassIntensityCard(
                         value = intensity.coerceAtMost(max),
                         onValueChange = onIntensityChange,
                         valueRange = 0f..max,
-                        modifier = Modifier.padding(top = PvotSpacing.S)
+                        modifier = Modifier.padding(top = PvotSpacing.S),
                     )
                 }
                 if (PvotGlassIntensity.isReduced()) {
@@ -187,7 +177,7 @@ private fun GlassIntensityCard(
                         text = stringResource(R.string.settings_glass_reduced),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = PvotSpacing.XS)
+                        modifier = Modifier.padding(top = PvotSpacing.XS),
                     )
                 }
             }
@@ -196,18 +186,20 @@ private fun GlassIntensityCard(
 }
 
 @Composable
-private fun glassSubtitleRes(): Int = when {
-    PvotGlassDefaults.isLensSupported -> R.string.settings_glass_subtitle
-    PvotGlassDefaults.isBlurSupported -> R.string.settings_glass_subtitle_blur
-    else -> R.string.settings_glass_subtitle_flat
-}
+private fun glassSubtitleRes(): Int =
+    when {
+        PvotGlassDefaults.isLensSupported -> R.string.settings_glass_subtitle
+        PvotGlassDefaults.isBlurSupported -> R.string.settings_glass_subtitle_blur
+        else -> R.string.settings_glass_subtitle_flat
+    }
 
 @StringRes
-private fun glassLabelRes(intensity: Float): Int = when {
-    intensity <= PvotGlassDefaults.SolidIntensity -> R.string.settings_glass_solid
-    intensity <= PvotGlassDefaults.FrostedIntensity + 0.02f -> R.string.settings_glass_frosted
-    intensity <= 0.34f -> R.string.settings_glass_light
-    intensity <= 0.67f -> R.string.settings_glass_medium
-    intensity < 1f -> R.string.settings_glass_rich
-    else -> R.string.settings_glass_full
-}
+private fun glassLabelRes(intensity: Float): Int =
+    when {
+        intensity <= PvotGlassDefaults.SolidIntensity -> R.string.settings_glass_solid
+        intensity <= PvotGlassDefaults.FrostedIntensity + 0.02f -> R.string.settings_glass_frosted
+        intensity <= 0.34f -> R.string.settings_glass_light
+        intensity <= 0.67f -> R.string.settings_glass_medium
+        intensity < 1f -> R.string.settings_glass_rich
+        else -> R.string.settings_glass_full
+    }

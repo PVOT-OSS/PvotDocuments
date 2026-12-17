@@ -17,7 +17,7 @@ class CsvTest {
     fun keepsCommasNewlinesAndDoubledQuotesInsideQuotes() {
         assertEquals(
             listOf(listOf("x, y", "line\nbreak", "say \"hi\"")),
-            parseCsv("\"x, y\",\"line\nbreak\",\"say \"\"hi\"\"\"")
+            parseCsv("\"x, y\",\"line\nbreak\",\"say \"\"hi\"\"\""),
         )
     }
 

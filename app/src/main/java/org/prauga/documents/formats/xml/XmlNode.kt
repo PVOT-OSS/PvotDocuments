@@ -5,9 +5,9 @@ package org.prauga.documents.formats.xml
 
 /**
  * A small in-memory XML element, for parts that are read by looking things up rather than in one
- * pass: a slide inherits positions, text styles and colors from its layout and master, which is
- * far simpler to resolve over trees than over streams. Text keeps its place among the children
- * as [TEXT] nodes, so mixed content (ODF paragraphs with spans) reads in order.
+ * pass: a slide inherits positions, text styles and colors from its layout and master, which is far
+ * simpler to resolve over trees than over streams. Text keeps its place among the children as
+ * [TEXT] nodes, so mixed content (ODF paragraphs with spans) reads in order.
  */
 internal class XmlNode(val name: String, private val attributes: Map<String, String>) {
     val children = ArrayList<XmlNode>(2)
@@ -31,7 +31,9 @@ internal class XmlNode(val name: String, private val attributes: Map<String, Str
     fun find(name: String): XmlNode? {
         for (c in children) {
             if (c.name == name) return c
-            c.find(name)?.let { return it }
+            c.find(name)?.let {
+                return it
+            }
         }
         return null
     }

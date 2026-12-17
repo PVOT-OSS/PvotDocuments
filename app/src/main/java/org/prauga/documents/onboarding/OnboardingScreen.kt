@@ -54,29 +54,30 @@ private fun OnboardingContent(
     modifier: Modifier,
 ) {
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(
-            start = PvotSpacing.L,
-            end = PvotSpacing.L,
-            top = PvotSpacing.L + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-            bottom = PvotSpacing.L + WindowInsets.navigationBars.asPaddingValues()
-                .calculateBottomPadding()
-        ),
-        verticalArrangement = Arrangement.spacedBy(PvotSpacing.L)
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentPadding =
+            PaddingValues(
+                start = PvotSpacing.L,
+                end = PvotSpacing.L,
+                top =
+                    PvotSpacing.L + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bottom =
+                    PvotSpacing.L +
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
+        verticalArrangement = Arrangement.spacedBy(PvotSpacing.L),
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(PvotSpacing.S)) {
                 Text(
                     text = stringResource(R.string.onboarding_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = stringResource(R.string.onboarding_subtitle),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -87,7 +88,7 @@ private fun OnboardingContent(
                 onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Documents, it)) },
                 titleRes = R.string.onboarding_documents_title,
                 subtitleRes = R.string.onboarding_documents_subtitle,
-                iconRes = R.drawable.ic_file_text
+                iconRes = R.drawable.ic_file_text,
             )
         }
         item {
@@ -97,14 +98,14 @@ private fun OnboardingContent(
                 onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Downloads, it)) },
                 titleRes = R.string.onboarding_downloads_title,
                 subtitleRes = R.string.onboarding_downloads_subtitle,
-                iconRes = R.drawable.ic_download
+                iconRes = R.drawable.ic_download,
             )
         }
         item {
             PvotButton(
                 text = stringResource(R.string.onboarding_continue),
                 onClick = { onEvent(OnboardingEvent.Continue) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -117,47 +118,47 @@ private fun FolderOptionCard(
     onPicked: (Uri) -> Unit,
     titleRes: Int,
     subtitleRes: Int,
-    iconRes: Int
+    iconRes: Int,
 ) {
-    val pickFolder = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri != null) onPicked(uri)
-    }
+    val pickFolder =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri != null) onPicked(uri)
+        }
 
     PvotCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(PvotSpacing.L),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PvotSpacing.L)
+            horizontalArrangement = Arrangement.spacedBy(PvotSpacing.L),
         ) {
             Icon(
                 painterResource(iconRes),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(titleRes),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = stringResource(subtitleRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = PvotSpacing.XS)
+                    modifier = Modifier.padding(top = PvotSpacing.XS),
                 )
             }
             PvotButton(
-                text = stringResource(
-                    if (added) R.string.onboarding_added else R.string.onboarding_allow
-                ),
+                text =
+                    stringResource(
+                        if (added) R.string.onboarding_added else R.string.onboarding_allow
+                    ),
                 // OpenDocumentTree's input *is* the initial-URI hint; the picker opens inside
                 // `folder` instead of at the storage root.
                 onClick = { pickFolder.launch(folder.initialUri) },
                 style = if (added) PvotButtonStyle.Tonal else PvotButtonStyle.Filled,
-                enabled = !added
+                enabled = !added,
             )
         }
     }

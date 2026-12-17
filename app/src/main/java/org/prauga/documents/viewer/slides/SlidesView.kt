@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.em
 import com.prauga.pvot.designsystem.theme.PvotSpacing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -99,7 +100,6 @@ import org.prauga.documents.viewer.pdf.PdfNavigationState
 import org.prauga.documents.viewer.pdf.PdfZoomState
 import org.prauga.documents.viewer.pdf.isOpenableLink
 import org.prauga.documents.viewer.pdf.pinchZoom
-import kotlin.math.roundToInt
 
 /** Opens a link from a slide, after asking. */
 private val LocalSlideLink = compositionLocalOf<(String) -> Unit> { {} }
@@ -132,30 +132,38 @@ fun SlidesView(
         snapshotFlow {
             val info = listState.layoutInfo
             val centre = info.viewportSize.height / 2f - info.viewportStartOffset
-            info.visibleItemsInfo.firstOrNull { centre >= it.offset && centre < it.offset + it.size }?.index
-                ?: listState.firstVisibleItemIndex
-        }.collect { navigation.currentPage = it }
+            info.visibleItemsInfo
+                .firstOrNull { centre >= it.offset && centre < it.offset + it.size }
+                ?.index ?: listState.firstVisibleItemIndex
+        }
+            .collect { navigation.currentPage = it }
     }
     LaunchedEffect(navigation, presentation) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collectLatest {
-            navigation.indicatorVisible = true
-            delay(IndicatorHideMillis)
-            navigation.indicatorVisible = false
-        }
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collectLatest {
+                navigation.indicatorVisible = true
+                delay(IndicatorHideMillis)
+                navigation.indicatorVisible = false
+            }
     }
 
     CompositionLocalProvider(LocalSlideLink provides { link -> pendingLink = link }) {
         LazyColumn(
             state = listState,
-            modifier = modifier
-                .pinchZoom(zoom, listState, scope)
-                .graphicsLayer {
+            modifier =
+                modifier.pinchZoom(zoom, listState, scope).graphicsLayer {
                     scaleX = zoom.scale
                     scaleY = zoom.scale
                     translationX = zoom.offsetX
                     translationY = zoom.offsetY
                 },
-            contentPadding = PaddingValues(top = topPadding + PvotSpacing.M, start = PvotSpacing.M, end = PvotSpacing.M, bottom = PvotSpacing.L),
+            contentPadding =
+                PaddingValues(
+                    top = topPadding + PvotSpacing.M,
+                    start = PvotSpacing.M,
+                    end = PvotSpacing.M,
+                    bottom = PvotSpacing.L,
+                ),
             verticalArrangement = Arrangement.spacedBy(PvotSpacing.M),
         ) {
             items(count = presentation.slides.size, key = { it }) { index ->
@@ -169,15 +177,18 @@ private const val IndicatorHideMillis = 1500L
 
 @Composable
 private fun SlideCard(presentation: Presentation, slide: Slide, index: Int) {
-    val description = stringResource(R.string.viewer_slide_description, index + 1, presentation.slides.size)
+    val description =
+        stringResource(R.string.viewer_slide_description, index + 1, presentation.slides.size)
     BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
+        Modifier.fillMaxWidth()
             .aspectRatio(presentation.width / presentation.height)
             // A thin edge, so a white slide stands apart from a light background.
-            .border(dimensionResource(R.dimen.document_rule), MaterialTheme.colorScheme.outlineVariant)
+            .border(
+                dimensionResource(R.dimen.document_rule),
+                MaterialTheme.colorScheme.outlineVariant,
+            )
             .clipToBounds()
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = description }
     ) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -201,30 +212,45 @@ private fun SlideCard(presentation: Presentation, slide: Slide, index: Int) {
 @Composable
 private fun Modifier.place(frame: SlideFrame, scale: Float): Modifier {
     val density = LocalDensity.current
-    return this
-        .offset { IntOffset((frame.x * scale).roundToInt(), (frame.y * scale).roundToInt()) }
-        .requiredSize(with(density) { (frame.width * scale).toDp() }, with(density) { (frame.height * scale).toDp() })
+    return this.offset { IntOffset((frame.x * scale).roundToInt(), (frame.y * scale).roundToInt()) }
+        .requiredSize(
+            with(density) { (frame.width * scale).toDp() },
+            with(density) { (frame.height * scale).toDp() },
+        )
         .graphicsLayer { rotationZ = frame.rotation }
 }
 
 @Composable
 private fun ShapeView(presentation: Presentation, shape: SlideShape, scale: Float) {
     when (shape) {
-        is SlideShape.Shape -> Box(Modifier.place(shape.frame, scale)) {
-            Canvas(Modifier.fillMaxSize()) {
-                scale(scaleX = if (shape.flipH) -1f else 1f, scaleY = if (shape.flipV) -1f else 1f) {
-                    drawGeometry(shape, scale)
+        is SlideShape.Shape ->
+            Box(Modifier.place(shape.frame, scale)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    scale(
+                        scaleX = if (shape.flipH) -1f else 1f,
+                        scaleY = if (shape.flipV) -1f else 1f,
+                    ) {
+                        drawGeometry(shape, scale)
+                    }
                 }
+                (shape.fill as? SlideFill.Picture)?.let {
+                    PictureFill(
+                        presentation,
+                        it.path,
+                        Modifier.fillMaxSize(),
+                        (shape.frame.width * scale).roundToInt(),
+                    )
+                }
+                shape.text?.let { TextBody(it, scale, Modifier.fillMaxSize()) }
             }
-            (shape.fill as? SlideFill.Picture)?.let { PictureFill(presentation, it.path, Modifier.fillMaxSize(), (shape.frame.width * scale).roundToInt()) }
-            shape.text?.let { TextBody(it, scale, Modifier.fillMaxSize()) }
-        }
-        is SlideShape.Picture -> Box(Modifier.place(shape.frame, scale)) {
-            CroppedPicture(presentation, shape, scale)
-        }
-        is SlideShape.Table -> Box(Modifier.place(shape.frame, scale)) {
-            TableView(shape, scale)
-        }
+        is SlideShape.Picture ->
+            Box(Modifier.place(shape.frame, scale)) {
+                CroppedPicture(presentation, shape, scale)
+            }
+        is SlideShape.Table ->
+            Box(Modifier.place(shape.frame, scale)) {
+                TableView(shape, scale)
+            }
     }
 }
 
@@ -244,28 +270,59 @@ private fun DrawScope.drawGeometry(shape: SlideShape.Shape, scale: Float) {
         SlideGeometry.RoundRectangle -> {
             val r = CornerRadius(minOf(w, h) * RoundCornerFraction)
             fill?.let { drawRoundRect(it, cornerRadius = r) }
-            if (stroke != null && lineColor != null) drawRoundRect(lineColor, cornerRadius = r, style = stroke)
+            if (stroke != null && lineColor != null)
+                drawRoundRect(lineColor, cornerRadius = r, style = stroke)
         }
         SlideGeometry.Ellipse -> {
             fill?.let { drawOval(it) }
             if (stroke != null && lineColor != null) drawOval(lineColor, style = stroke)
         }
         SlideGeometry.Line -> {
-            if (lineColor != null) drawLine(lineColor, Offset.Zero, Offset(w, h), strokeWidth = stroke?.width ?: 1f)
+            if (lineColor != null)
+                drawLine(lineColor, Offset.Zero, Offset(w, h), strokeWidth = stroke?.width ?: 1f)
         }
         else -> {
-            val p = when (shape.geometry) {
-                SlideGeometry.Triangle -> path { moveTo(w / 2, 0f); lineTo(w, h); lineTo(0f, h); close() }
-                SlideGeometry.Diamond -> path { moveTo(w / 2, 0f); lineTo(w, h / 2); lineTo(w / 2, h); lineTo(0f, h / 2); close() }
-                SlideGeometry.RightArrow -> path {
-                    val head = minOf(w * 0.4f, h); moveTo(0f, h * 0.25f); lineTo(w - head, h * 0.25f); lineTo(w - head, 0f)
-                    lineTo(w, h / 2); lineTo(w - head, h); lineTo(w - head, h * 0.75f); lineTo(0f, h * 0.75f); close()
+            val p =
+                when (shape.geometry) {
+                    SlideGeometry.Triangle ->
+                        path {
+                            moveTo(w / 2, 0f)
+                            lineTo(w, h)
+                            lineTo(0f, h)
+                            close()
+                        }
+                    SlideGeometry.Diamond ->
+                        path {
+                            moveTo(w / 2, 0f)
+                            lineTo(w, h / 2)
+                            lineTo(w / 2, h)
+                            lineTo(0f, h / 2)
+                            close()
+                        }
+                    SlideGeometry.RightArrow ->
+                        path {
+                            val head = minOf(w * 0.4f, h)
+                            moveTo(0f, h * 0.25f)
+                            lineTo(w - head, h * 0.25f)
+                            lineTo(w - head, 0f)
+                            lineTo(w, h / 2)
+                            lineTo(w - head, h)
+                            lineTo(w - head, h * 0.75f)
+                            lineTo(0f, h * 0.75f)
+                            close()
+                        }
+                    else ->
+                        path {
+                            val tip = minOf(w * 0.3f, h / 2)
+                            moveTo(0f, 0f)
+                            lineTo(w - tip, 0f)
+                            lineTo(w, h / 2)
+                            lineTo(w - tip, h)
+                            lineTo(0f, h)
+                            lineTo(tip, h / 2)
+                            close()
+                        }
                 }
-                else -> path {
-                    val tip = minOf(w * 0.3f, h / 2); moveTo(0f, 0f); lineTo(w - tip, 0f); lineTo(w, h / 2)
-                    lineTo(w - tip, h); lineTo(0f, h); lineTo(tip, h / 2); close()
-                }
-            }
             fill?.let { drawPath(p, it) }
             if (stroke != null && lineColor != null) drawPath(p, lineColor, style = stroke)
         }
@@ -279,44 +336,71 @@ private fun TextBody(text: SlideText, scale: Float, modifier: Modifier) {
     val density = LocalDensity.current
     fun pt(value: Float): Dp = with(density) { (value * scale).toDp() }
     Box(
-        modifier.padding(start = pt(text.insetLeft), top = pt(text.insetTop), end = pt(text.insetRight), bottom = pt(text.insetBottom)),
-        contentAlignment = when (text.anchor) {
-            SlideTextAnchor.Top -> Alignment.TopStart
-            SlideTextAnchor.Middle -> Alignment.CenterStart
-            SlideTextAnchor.Bottom -> Alignment.BottomStart
-        },
+        modifier.padding(
+            start = pt(text.insetLeft),
+            top = pt(text.insetTop),
+            end = pt(text.insetRight),
+            bottom = pt(text.insetBottom),
+        ),
+        contentAlignment =
+            when (text.anchor) {
+                SlideTextAnchor.Top -> Alignment.TopStart
+                SlideTextAnchor.Middle -> Alignment.CenterStart
+                SlideTextAnchor.Bottom -> Alignment.BottomStart
+            },
     ) {
         Column(Modifier.fillMaxWidth()) {
-            for (paragraph in text.paragraphs) SlideParagraphView(paragraph, scale * text.fontScale, scale, text.wrap)
+            for (paragraph in text.paragraphs) SlideParagraphView(
+                paragraph,
+                scale * text.fontScale,
+                scale,
+                text.wrap,
+            )
         }
     }
 }
 
 @Composable
-private fun SlideParagraphView(paragraph: SlideParagraph, textScale: Float, layoutScale: Float, wrap: Boolean) {
+private fun SlideParagraphView(
+    paragraph: SlideParagraph,
+    textScale: Float,
+    layoutScale: Float,
+    wrap: Boolean,
+) {
     val ink = DocumentColors.ink
     val density = LocalDensity.current
     val openLink = LocalSlideLink.current
     fun pt(value: Float): Dp = with(density) { (value * layoutScale).toDp() }
-    val sizePx = (paragraph.runs.firstOrNull()?.style?.sizePt ?: paragraph.emptySizePt ?: DefaultSizePt) * textScale
-    val baseStyle = TextStyle(
-        fontSize = with(density) { sizePx.toSp() },
-        lineHeight = (LineHeightFactor * paragraph.lineSpacing).em,
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        color = ink,
-        textAlign = when (paragraph.align) {
-            ParagraphAlign.Start -> TextAlign.Start
-            ParagraphAlign.Center -> TextAlign.Center
-            ParagraphAlign.End -> TextAlign.End
-            ParagraphAlign.Justify -> TextAlign.Justify
-        },
-    )
+    val sizePx =
+        (paragraph.runs.firstOrNull()?.style?.sizePt ?: paragraph.emptySizePt ?: DefaultSizePt) *
+            textScale
+    val baseStyle =
+        TextStyle(
+            fontSize = with(density) { sizePx.toSp() },
+            lineHeight = (LineHeightFactor * paragraph.lineSpacing).em,
+            lineHeightStyle =
+                LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            color = ink,
+            textAlign =
+                when (paragraph.align) {
+                    ParagraphAlign.Start -> TextAlign.Start
+                    ParagraphAlign.Center -> TextAlign.Center
+                    ParagraphAlign.End -> TextAlign.End
+                    ParagraphAlign.Justify -> TextAlign.Justify
+                },
+        )
     val top = pt(paragraph.spaceBeforePt)
     if (paragraph.runs.isEmpty()) {
-        Box(Modifier.padding(top = top).height(with(density) { (sizePx * LineHeightFactor * paragraph.lineSpacing).toDp() }))
+        Box(
+            Modifier.padding(top = top)
+                .height(
+                    with(density) { (sizePx * LineHeightFactor * paragraph.lineSpacing).toDp() }
+                )
+        )
         return
     }
-    val text = remember(paragraph, textScale) { slideText(paragraph, textScale, density, ink, openLink) }
+    val text =
+        remember(paragraph, textScale) { slideText(paragraph, textScale, density, ink, openLink) }
     val bullet = paragraph.bullet
     // A negative indent hangs the bullet to the left of where the text starts.
     val hang = (-paragraph.indentPt).coerceAtLeast(0f)
@@ -325,8 +409,14 @@ private fun SlideParagraphView(paragraph: SlideParagraph, textScale: Float, layo
         if (bullet != null) {
             Text(
                 text = bullet,
-                style = baseStyle.copy(color = paragraph.runs.first().style.color?.let { Color(it) } ?: ink, textAlign = TextAlign.Start),
-                modifier = if (hang > 0f) Modifier.width(pt(hang)) else Modifier.padding(end = pt(BulletGapPt)),
+                style =
+                    baseStyle.copy(
+                        color = paragraph.runs.first().style.color?.let { Color(it) } ?: ink,
+                        textAlign = TextAlign.Start,
+                    ),
+                modifier =
+                    if (hang > 0f) Modifier.width(pt(hang))
+                    else Modifier.padding(end = pt(BulletGapPt)),
                 softWrap = false,
             )
         } else if (hang > 0f && paragraph.indentPt < 0f) {
@@ -349,28 +439,36 @@ private fun slideText(
 ): AnnotatedString = buildAnnotatedString {
     for (run in paragraph.runs) {
         val s = run.style
-        val span = SpanStyle(
-            fontSize = with(density) { ((s.sizePt ?: DefaultSizePt) * textScale).toSp() },
-            fontWeight = if (s.bold) FontWeight.Bold else FontWeight.Normal,
-            fontStyle = if (s.italic) FontStyle.Italic else FontStyle.Normal,
-            textDecoration = when {
-                s.underline && s.strike -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
-                s.underline -> TextDecoration.Underline
-                s.strike -> TextDecoration.LineThrough
-                else -> null
-            },
-            color = s.color?.let { Color(it) } ?: ink,
-            background = s.highlight?.let { Color(it) } ?: Color.Unspecified,
-            baselineShift = when (s.position) {
-                TextPosition.Superscript -> BaselineShift.Superscript
-                TextPosition.Subscript -> BaselineShift.Subscript
-                TextPosition.Normal -> null
-            },
-            fontFamily = if (s.monospace) FontFamily.Monospace else null,
-        )
+        val span =
+            SpanStyle(
+                fontSize = with(density) { ((s.sizePt ?: DefaultSizePt) * textScale).toSp() },
+                fontWeight = if (s.bold) FontWeight.Bold else FontWeight.Normal,
+                fontStyle = if (s.italic) FontStyle.Italic else FontStyle.Normal,
+                textDecoration =
+                    when {
+                        s.underline && s.strike ->
+                            TextDecoration.combine(
+                                listOf(TextDecoration.Underline, TextDecoration.LineThrough)
+                            )
+                        s.underline -> TextDecoration.Underline
+                        s.strike -> TextDecoration.LineThrough
+                        else -> null
+                    },
+                color = s.color?.let { Color(it) } ?: ink,
+                background = s.highlight?.let { Color(it) } ?: Color.Unspecified,
+                baselineShift =
+                    when (s.position) {
+                        TextPosition.Superscript -> BaselineShift.Superscript
+                        TextPosition.Subscript -> BaselineShift.Subscript
+                        TextPosition.Normal -> null
+                    },
+                fontFamily = if (s.monospace) FontFamily.Monospace else null,
+            )
         val link = s.link?.takeIf(::isOpenableLink)
         if (link != null) {
-            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) { append(run.text) }
+            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) {
+                append(run.text)
+            }
         } else {
             withStyle(span) { append(run.text) }
         }
@@ -383,10 +481,18 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
     fun pt(value: Float): Dp = with(density) { (value * scale).toDp() }
     Column(Modifier.border(dimensionResource(R.dimen.document_rule), DocumentColors.grid)) {
         table.cells.forEachIndexed { r, row ->
-            Row(Modifier.height(pt(table.rowHeights.getOrElse(r) { 0f }).coerceAtLeast(dimensionResource(R.dimen.document_rule)))) {
+            Row(
+                Modifier.height(
+                    pt(table.rowHeights.getOrElse(r) { 0f })
+                        .coerceAtLeast(dimensionResource(R.dimen.document_rule))
+                )
+            ) {
                 var c = 0
                 for (cell in row) {
-                    val width = (c until c + cell.colSpan).sumOf { (table.columnWidths.getOrElse(it) { 0f }).toDouble() }.toFloat()
+                    val width =
+                        (c until c + cell.colSpan)
+                            .sumOf { (table.columnWidths.getOrElse(it) { 0f }).toDouble() }
+                            .toFloat()
                     c += cell.colSpan
                     if (cell.covered && cell.colSpan == 1 && r > 0 && width > 0f) {
                         // Covered by a cell above: leave its area, without a top border.
@@ -394,11 +500,16 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
                         continue
                     }
                     Box(
-                        Modifier
-                            .width(pt(width))
+                        Modifier.width(pt(width))
                             .fillMaxHeight()
-                            .then(if (cell.fill != null) Modifier.background(Color(cell.fill)) else Modifier)
-                            .border(dimensionResource(R.dimen.document_grid_line), DocumentColors.grid),
+                            .then(
+                                if (cell.fill != null) Modifier.background(Color(cell.fill))
+                                else Modifier
+                            )
+                            .border(
+                                dimensionResource(R.dimen.document_grid_line),
+                                DocumentColors.grid,
+                            )
                     ) {
                         if (!cell.covered) TextBody(cell.text, scale, Modifier.fillMaxSize())
                     }
@@ -409,31 +520,56 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
 }
 
 @Composable
-private fun PictureFill(presentation: Presentation, path: String, modifier: Modifier, widthPx: Int) {
-    val bitmap by produceState<ImageBitmap?>(null, path, widthPx) {
-        value = withContext(Dispatchers.IO) { presentation.image(path, widthPx)?.asImageBitmap() }
-    }
+private fun PictureFill(
+    presentation: Presentation,
+    path: String,
+    modifier: Modifier,
+    widthPx: Int,
+) {
+    val bitmap by
+        produceState<ImageBitmap?>(null, path, widthPx) {
+            value =
+                withContext(Dispatchers.IO) { presentation.image(path, widthPx)?.asImageBitmap() }
+        }
     val image = bitmap ?: return
     Canvas(modifier) {
         drawImage(image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
     }
 }
 
-/** A picture with its crop applied: the source rectangle left after cutting the cropped
- * fractions off each side, stretched over the frame. */
+/**
+ * A picture with its crop applied: the source rectangle left after cutting the cropped fractions
+ * off each side, stretched over the frame.
+ */
 @Composable
 private fun CroppedPicture(presentation: Presentation, picture: SlideShape.Picture, scale: Float) {
     val visibleFraction = (1f - picture.cropLeft - picture.cropRight).coerceIn(0.05f, 1f)
     val widthPx = (picture.frame.width * scale / visibleFraction).roundToInt()
-    val bitmap by produceState<ImageBitmap?>(null, picture.path, widthPx) {
-        value = withContext(Dispatchers.IO) { presentation.image(picture.path, widthPx)?.asImageBitmap() }
-    }
+    val bitmap by
+        produceState<ImageBitmap?>(null, picture.path, widthPx) {
+            value =
+                withContext(Dispatchers.IO) {
+                    presentation.image(picture.path, widthPx)?.asImageBitmap()
+                }
+        }
     val image = bitmap ?: return
-    Canvas(Modifier.fillMaxSize().then(picture.description?.let { d -> Modifier.semantics { contentDescription = d } } ?: Modifier)) {
+    Canvas(
+        Modifier.fillMaxSize()
+            .then(
+                picture.description?.let { d -> Modifier.semantics { contentDescription = d } }
+                    ?: Modifier
+            )
+    ) {
         val srcX = (picture.cropLeft * image.width).roundToInt().coerceIn(0, image.width - 1)
         val srcY = (picture.cropTop * image.height).roundToInt().coerceIn(0, image.height - 1)
-        val srcW = ((1f - picture.cropLeft - picture.cropRight) * image.width).roundToInt().coerceIn(1, image.width - srcX)
-        val srcH = ((1f - picture.cropTop - picture.cropBottom) * image.height).roundToInt().coerceIn(1, image.height - srcY)
+        val srcW =
+            ((1f - picture.cropLeft - picture.cropRight) * image.width)
+                .roundToInt()
+                .coerceIn(1, image.width - srcX)
+        val srcH =
+            ((1f - picture.cropTop - picture.cropBottom) * image.height)
+                .roundToInt()
+                .coerceIn(1, image.height - srcY)
         drawImage(
             image,
             srcOffset = IntOffset(srcX, srcY),
