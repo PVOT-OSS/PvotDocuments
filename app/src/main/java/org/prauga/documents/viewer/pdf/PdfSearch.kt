@@ -7,9 +7,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -58,7 +61,11 @@ fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
             modifier
                 .fillMaxWidth()
                 .onSizeChanged { state.barHeightPx = it.height }
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .windowInsetsPadding(
+                    WindowInsets.ime
+                        .union(WindowInsets.navigationBars)
+                        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                )
                 .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M),
         horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
         verticalAlignment = Alignment.CenterVertically,

@@ -6,9 +6,13 @@ package org.prauga.documents.viewer.pdf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,7 +36,11 @@ fun PdfSelectionBar(state: PdfSelectionState, modifier: Modifier = Modifier) {
             modifier
                 .fillMaxWidth()
                 .onSizeChanged { state.barHeightPx = it.height }
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                    )
+                )
                 .padding(horizontal = PvotSpacing.L, vertical = PvotSpacing.M)
                 .pvotGlassSurface(
                     backdrop = LocalPvotGlassBackdrop.current,
