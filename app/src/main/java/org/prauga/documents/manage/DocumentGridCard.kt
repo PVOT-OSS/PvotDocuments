@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,11 +41,12 @@ internal fun DocumentGridCard(
     inSelectionMode: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val document = managed.document
     PvotCard(
         onClick = onClick,
-        modifier = Modifier.width(dimensionResource(R.dimen.manage_grid_card_width)),
+        modifier = modifier,
         colors =
             if (selected) {
                 PvotCardDefaults.colors(

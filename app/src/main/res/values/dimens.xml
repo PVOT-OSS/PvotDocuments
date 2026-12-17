@@ -5,7 +5,7 @@
     <dimen name="document_list_marker_width">32dp</dimen>
     <dimen name="document_table_min_column_width">96dp</dimen>
     <dimen name="icon_button_compact">28dp</dimen>
-    <dimen name="manage_grid_card_width">108dp</dimen>
+    <dimen name="manage_grid_card_min_width">108dp</dimen>
     <dimen name="manage_grid_check_size">22dp</dimen>
     <dimen name="manage_grid_icon_size">36dp</dimen>
     <dimen name="markdown_quote_bar_width">3dp</dimen>

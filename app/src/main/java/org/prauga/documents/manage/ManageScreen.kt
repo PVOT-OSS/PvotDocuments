@@ -9,11 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -417,21 +420,12 @@ private fun DocumentsSection(
         manage.visibleDocuments.isEmpty() ->
             NoDocumentsText(searching = manage.documents.isNotEmpty(), modifier = modifier)
         manage.gridView ->
-            FlowRow(
+            DocumentGrid(
+                manage = manage,
+                onDocumentClick = onDocumentClick,
+                onMore = onMore,
                 modifier = modifier,
-                horizontalArrangement = Arrangement.spacedBy(PvotSpacing.M),
-                verticalArrangement = Arrangement.spacedBy(PvotSpacing.M),
-            ) {
-                manage.visibleDocuments.forEach { managed ->
-                    DocumentGridCard(
-                        managed = managed,
-                        selected = managed.document.uri in selectedUris,
-                        inSelectionMode = selectedUris.isNotEmpty(),
-                        onClick = { onDocumentClick(managed) },
-                        onMore = { onMore(managed) },
-                    )
-                }
-            }
+            )
         else ->
             PvotListGroup(
                 modifier = modifier,
@@ -452,5 +446,42 @@ private fun DocumentsSection(
                     }
                 }
             }
+    }
+}
+
+/** As many columns as fit at the cards' least width, stretched so the rows fill the width. */
+@Composable
+private fun DocumentGrid(
+    manage: ManageUiState,
+    onDocumentClick: (ManagedDocument) -> Unit,
+    onMore: (ManagedDocument) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedUris = manage.selectedUris
+    val gap = PvotSpacing.M
+    val minWidth = dimensionResource(R.dimen.manage_grid_card_min_width)
+    BoxWithConstraints(modifier) {
+        val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceAtLeast(1)
+        // Whole pixels, rounded down: a fraction over the row width would push the last card down.
+        val cardWidth =
+            with(LocalDensity.current) {
+                ((constraints.maxWidth - gap.roundToPx() * (columns - 1)) / columns).toDp()
+            }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            maxItemsInEachRow = columns,
+        ) {
+            manage.visibleDocuments.forEach { managed ->
+                DocumentGridCard(
+                    managed = managed,
+                    selected = managed.document.uri in selectedUris,
+                    inSelectionMode = selectedUris.isNotEmpty(),
+                    onClick = { onDocumentClick(managed) },
+                    onMore = { onMore(managed) },
+                    modifier = Modifier.width(cardWidth),
+                )
+            }
+        }
     }
 }
