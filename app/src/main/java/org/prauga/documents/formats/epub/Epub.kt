@@ -72,10 +72,10 @@ fun parseEpub(file: File): RichDocument {
             }
             out
         }
-    return RichDocument(blocks, file, EpubDefaultSizePt)
+    return RichDocument(blocks, file, EPUB_DEFAULT_SIZE_PT)
 }
 
-private const val EpubDefaultSizePt = 12f
+private const val EPUB_DEFAULT_SIZE_PT = 12f
 
 private val Bullets = listOf("•", "◦", "▪")
 
@@ -95,6 +95,8 @@ private fun xmlSafe(markup: String): String =
 
 private val EntityRegex = Regex("&(#?[A-Za-z0-9]+);")
 private val XmlEntities = setOf("amp", "lt", "gt", "quot", "apos")
+// Code points from the HTML named-character table.
+@Suppress("MagicNumber")
 private val HtmlEntities =
     mapOf(
         "nbsp" to 160,
@@ -178,102 +180,104 @@ private class HtmlBlocks(private val baseDir: String) {
             if (child.name == XmlNode.TEXT) {
                 val text = if (preformatted) child.text else child.text.replace(Whitespace, " ")
                 if (text.isNotEmpty()) runs.add(TextRun(text, style))
-                continue
+            } else {
+                val tag = child.name.substringAfter(':').lowercase()
+                if (!readInline(child, tag, style, preformatted)) {
+                    readStructure(child, tag, style, preformatted)
+                }
             }
-            when (val tag = child.name.substringAfter(':').lowercase()) {
-                "script",
-                "style",
-                "head",
-                "title" -> Unit
-                "br" -> runs.add(TextRun("\n", style))
-                "h1",
-                "h2",
-                "h3",
-                "h4",
-                "h5",
-                "h6" ->
-                    block(child) {
-                        heading = tag[1].digitToInt()
-                        read(child, style.copy(bold = true))
+        }
+    }
+
+    /** Reads [node] if [tag] is an element that only styles its text; false if it isn't one. */
+    private fun readInline(
+        node: XmlNode,
+        tag: String,
+        style: RunStyle,
+        preformatted: Boolean,
+    ): Boolean {
+        when (tag) {
+            "b",
+            "strong" -> read(node, style.copy(bold = true))
+            "i",
+            "em",
+            "cite",
+            "var",
+            "dfn" -> read(node, style.copy(italic = true))
+            "u",
+            "ins" -> read(node, style.copy(underline = true))
+            "s",
+            "strike",
+            "del" -> read(node, style.copy(strike = true))
+            "code",
+            "tt",
+            "kbd",
+            "samp" -> read(node, style.copy(monospace = true), preformatted)
+            "sup" -> read(node, style.copy(position = TextPosition.Superscript))
+            "sub" -> read(node, style.copy(position = TextPosition.Subscript))
+            "a" -> {
+                val href =
+                    node.attr("href")?.takeIf {
+                        LinkSchemes.any { scheme -> it.startsWith(scheme) }
                     }
-                "pre" ->
-                    block(child) { read(child, style.copy(monospace = true), preformatted = true) }
-                "ul",
-                "ol" -> {
-                    flush()
-                    val start = child.attr("start")?.toIntOrNull() ?: 1
-                    lists.add(ListState(ordered = tag == "ol", next = start))
-                    read(child, style)
-                    lists.removeAt(lists.lastIndex)
-                    flush()
-                }
-                "li" ->
-                    block(child) {
-                        val list = lists.lastOrNull()
-                        val level = (lists.size - 1).coerceAtLeast(0)
-                        marker =
-                            if (list?.ordered == true) {
-                                ListMarker("${list.next++}.", level)
-                            } else {
-                                ListMarker(Bullets[level % Bullets.size], level)
-                            }
-                        read(child, style)
-                    }
-                "table" -> {
-                    flush()
-                    blocks.add(table(child, style))
-                }
-                "img" -> image(child.attr("src"), child.attr("alt"))
-                "image" -> image(child.attr("xlink:href") ?: child.attr("href"), null)
-                "hr" -> flush()
-                "p",
-                "div",
-                "section",
-                "article",
-                "header",
-                "footer",
-                "aside",
-                "main",
-                "nav",
-                "figure",
-                "figcaption",
-                "blockquote",
-                "address",
-                "dl",
-                "dt",
-                "dd",
-                "center",
-                "body" -> block(child) { read(child, style) }
-                "b",
-                "strong" -> read(child, style.copy(bold = true))
-                "i",
-                "em",
-                "cite",
-                "var",
-                "dfn" -> read(child, style.copy(italic = true))
-                "u",
-                "ins" -> read(child, style.copy(underline = true))
-                "s",
-                "strike",
-                "del" -> read(child, style.copy(strike = true))
-                "code",
-                "tt",
-                "kbd",
-                "samp" -> read(child, style.copy(monospace = true), preformatted)
-                "sup" -> read(child, style.copy(position = TextPosition.Superscript))
-                "sub" -> read(child, style.copy(position = TextPosition.Subscript))
-                "a" -> {
-                    val href =
-                        child.attr("href")?.takeIf {
-                            LinkSchemes.any { scheme -> it.startsWith(scheme) }
-                        }
-                    read(
-                        child,
-                        if (href != null) style.copy(link = href, underline = true) else style,
-                    )
-                }
-                else -> read(child, style, preformatted)
+                read(node, if (href != null) style.copy(link = href, underline = true) else style)
             }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun readStructure(node: XmlNode, tag: String, style: RunStyle, preformatted: Boolean) {
+        when (tag) {
+            "script",
+            "style",
+            "head",
+            "title" -> Unit
+            "br" -> runs.add(TextRun("\n", style))
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6" ->
+                block(node) {
+                    heading = tag[1].digitToInt()
+                    read(node, style.copy(bold = true))
+                }
+            "pre" -> block(node) { read(node, style.copy(monospace = true), preformatted = true) }
+            "ul",
+            "ol" -> {
+                flush()
+                val start = node.attr("start")?.toIntOrNull() ?: 1
+                lists.add(ListState(ordered = tag == "ol", next = start))
+                read(node, style)
+                lists.removeAt(lists.lastIndex)
+                flush()
+            }
+            "li" -> listItem(node, style)
+            "table" -> {
+                flush()
+                blocks.add(table(node, style))
+            }
+            "img" -> image(node.attr("src"), node.attr("alt"))
+            "image" -> image(node.attr("xlink:href") ?: node.attr("href"), null)
+            "hr" -> flush()
+            in BlockTags -> block(node) { read(node, style) }
+            else -> read(node, style, preformatted)
+        }
+    }
+
+    private fun listItem(node: XmlNode, style: RunStyle) {
+        block(node) {
+            val list = lists.lastOrNull()
+            val level = (lists.size - 1).coerceAtLeast(0)
+            marker =
+                if (list?.ordered == true) {
+                    ListMarker("${list.next++}.", level)
+                } else {
+                    ListMarker(Bullets[level % Bullets.size], level)
+                }
+            read(node, style)
         }
     }
 
@@ -358,5 +362,26 @@ private class HtmlBlocks(private val baseDir: String) {
     private companion object {
         val Whitespace = Regex("\\s+")
         val LinkSchemes = listOf("http://", "https://", "mailto:")
+        val BlockTags =
+            setOf(
+                "p",
+                "div",
+                "section",
+                "article",
+                "header",
+                "footer",
+                "aside",
+                "main",
+                "nav",
+                "figure",
+                "figcaption",
+                "blockquote",
+                "address",
+                "dl",
+                "dt",
+                "dd",
+                "center",
+                "body",
+            )
     }
 }

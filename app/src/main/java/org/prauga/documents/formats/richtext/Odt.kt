@@ -33,43 +33,61 @@ fun parseOdt(file: File): RichDocument {
                 OdtBodyReader(p, styles).read()
             }
         }
-    return RichDocument(blocks, file, styles.defaultText.sizePt ?: OdfDefaultSizePt)
+    return RichDocument(blocks, file, styles.defaultText.sizePt ?: ODF_DEFAULT_SIZE_PT)
 }
 
 /** LibreOffice's default body font size, when a document doesn't set one. */
-private const val OdfDefaultSizePt = 12f
+private const val ODF_DEFAULT_SIZE_PT = 12f
 
-private fun XmlPullParser.attr(name: String): String? {
-    for (i in 0 until attributeCount) if (getAttributeName(i) == name) return getAttributeValue(i)
-    return null
-}
+private const val POINTS_PER_INCH = 72f
+private const val CM_PER_INCH = 2.54f
+private const val MM_PER_INCH = 25.4f
+private const val POINTS_PER_PICA = 12f
+private const val POINTS_PER_PX = 0.75f
+private const val NORMAL_FONT_WEIGHT = 400
+private const val BOLD_FONT_WEIGHT = 600
 
-private fun XmlPullParser.skipElement() {
-    var depth = 1
-    while (depth > 0) {
-        when (next()) {
-            XmlPullParser.START_TAG -> depth++
-            XmlPullParser.END_TAG -> depth--
-            XmlPullParser.END_DOCUMENT -> return
-        }
-    }
-}
+/** Deeper than any real style hierarchy; stops a parent cycle from looping forever. */
+private const val MAX_STYLE_CHAIN = 16
+
+private const val LIST_LEVELS = 10
 
 /** A length like "2.5cm", "1in", "12pt" or "4mm" in points. */
 internal fun odfLengthPt(value: String?): Float? {
-    if (value == null) return null
-    val number =
-        value.takeWhile { it.isDigit() || it == '.' || it == '-' }.toFloatOrNull() ?: return null
-    return when (value.dropWhile { it.isDigit() || it == '.' || it == '-' }) {
-        "cm" -> number * 72f / 2.54f
-        "mm" -> number * 72f / 25.4f
-        "in" -> number * 72f
+    val text = value.orEmpty()
+    val isNumberChar: (Char) -> Boolean = { it.isDigit() || it == '.' || it == '-' }
+    val number = text.takeWhile(isNumberChar).toFloatOrNull() ?: return null
+    return when (text.dropWhile(isNumberChar)) {
+        "cm" -> number * POINTS_PER_INCH / CM_PER_INCH
+        "mm" -> number * POINTS_PER_INCH / MM_PER_INCH
+        "in" -> number * POINTS_PER_INCH
         "pt" -> number
-        "pc" -> number * 12f
-        "px" -> number * 0.75f
+        "pc" -> number * POINTS_PER_PICA
+        "px" -> number * POINTS_PER_PX
         else -> null
     }
 }
+
+private fun paragraphAlignOf(value: String?): ParagraphAlign? =
+    when (value) {
+        "center" -> ParagraphAlign.Center
+        "end",
+        "right" -> ParagraphAlign.End
+        "justify" -> ParagraphAlign.Justify
+        "start",
+        "left" -> ParagraphAlign.Start
+        else -> null
+    }
+
+private fun isBoldWeight(value: String): Boolean =
+    value == "bold" || (value.toIntOrNull() ?: NORMAL_FONT_WEIGHT) >= BOLD_FONT_WEIGHT
+
+private fun textPositionOf(value: String): TextPosition =
+    when {
+        value.startsWith("super") || value.startsWith("33%") -> TextPosition.Superscript
+        value.startsWith("sub") || value.startsWith("-33%") -> TextPosition.Subscript
+        else -> TextPosition.Normal
+    }
 
 /**
  * Text properties as a style sets them; null is "not set here", so styles layer over their parents.
@@ -125,6 +143,23 @@ private class OdtStyle(
     val listStyle: String?,
 )
 
+private class PendingStyle(p: XmlPullParser) {
+    val isDefault = p.name == "style:default-style"
+    val name = p.attr("style:name")
+    val family = p.attr("style:family")
+    private val parent = p.attr("style:parent-style-name")
+    private val displayName = p.attr("style:display-name")
+    private val outlineLevel = p.attr("style:default-outline-level")?.toIntOrNull()
+    private val listStyle = p.attr("style:list-style-name")
+    var text = OdtText()
+    var align: ParagraphAlign? = null
+    var breakBefore = false
+    var fill: Int? = null
+
+    fun toStyle() =
+        OdtStyle(parent, text, align, breakBefore, outlineLevel, displayName, fill, listStyle)
+}
+
 private class ListLevel(
     val bullet: String?,
     val format: String,
@@ -152,90 +187,27 @@ private class OdtStyles {
     fun readFrom(p: XmlPullParser) = readUntilBody(p, stopAtBody = true)
 
     private fun readUntilBody(p: XmlPullParser, stopAtBody: Boolean) {
-        var name: String? = null
-        var family: String? = null
-        var isDefault = false
-        var parent: String? = null
-        var displayName: String? = null
-        var text = OdtText()
-        var align: ParagraphAlign? = null
-        var breakBefore = false
-        var outline: Int? = null
-        var fill: Int? = null
-        var listStyleOfStyle: String? = null
+        var style: PendingStyle? = null
         var listName: String? = null
-
         while (p.next() != XmlPullParser.END_DOCUMENT) {
             when (p.eventType) {
                 XmlPullParser.START_TAG ->
                     when (p.name) {
                         "office:body" -> if (stopAtBody) return
                         "style:style",
-                        "style:default-style" -> {
-                            isDefault = p.name == "style:default-style"
-                            name = p.attr("style:name")
-                            family = p.attr("style:family")
-                            parent = p.attr("style:parent-style-name")
-                            displayName = p.attr("style:display-name")
-                            text = OdtText()
-                            align = null
-                            breakBefore = false
-                            fill = null
-                            outline = p.attr("style:default-outline-level")?.toIntOrNull()
-                            listStyleOfStyle = p.attr("style:list-style-name")
-                        }
-                        "style:text-properties" -> if (family != null) text = textProperties(p)
-                        "style:paragraph-properties" ->
-                            if (family != null) {
-                                align =
-                                    when (p.attr("fo:text-align")) {
-                                        "center" -> ParagraphAlign.Center
-                                        "end",
-                                        "right" -> ParagraphAlign.End
-                                        "justify" -> ParagraphAlign.Justify
-                                        "start",
-                                        "left" -> ParagraphAlign.Start
-                                        else -> null
-                                    }
-                                breakBefore = p.attr("fo:break-before") == "page"
-                                fill = hexColor(p.attr("fo:background-color")) ?: fill
-                            }
-                        "style:table-cell-properties" ->
-                            if (family != null) fill = hexColor(p.attr("fo:background-color"))
-                        "text:list-style" -> {
-                            listName = p.attr("style:name")
-                            listName?.let { lists.getOrPut(it) { HashMap() } }
-                        }
-                        "text:list-level-style-bullet" ->
-                            listName?.let { list ->
-                                val level = (p.attr("text:level")?.toIntOrNull() ?: 1) - 1
-                                lists[list]?.put(
-                                    level,
-                                    ListLevel(p.attr("text:bullet-char") ?: "•", "", "", "", 1),
-                                )
-                            }
+                        "style:default-style" -> style = PendingStyle(p)
+                        "style:text-properties",
+                        "style:paragraph-properties",
+                        "style:table-cell-properties" -> readProperties(p, style)
+                        "text:list-style" ->
+                            listName =
+                                p.attr("style:name")?.also { lists.putIfAbsent(it, HashMap()) }
+                        "text:list-level-style-bullet",
                         "text:list-level-style-number" ->
-                            listName?.let { list ->
-                                val level = (p.attr("text:level")?.toIntOrNull() ?: 1) - 1
-                                val format =
-                                    when (p.attr("style:num-format")) {
-                                        "a" -> "lowerLetter"
-                                        "A" -> "upperLetter"
-                                        "i" -> "lowerRoman"
-                                        "I" -> "upperRoman"
-                                        "",
-                                        null -> "none"
-                                        else -> "decimal"
-                                    }
-                                lists[list]?.put(
-                                    level,
-                                    ListLevel(
-                                        null,
-                                        format,
-                                        p.attr("style:num-prefix").orEmpty(),
-                                        p.attr("style:num-suffix").orEmpty(),
-                                        p.attr("text:start-value")?.toIntOrNull() ?: 1,
-                                    ),
+                            listName?.let {
+                                lists[it]?.put(
+                                    (p.attr("text:level")?.toIntOrNull() ?: 1) - 1,
+                                    listLevel(p),
                                 )
                             }
                     }
@@ -243,23 +215,8 @@ private class OdtStyles {
                     when (p.name) {
                         "style:style",
                         "style:default-style" -> {
-                            if (isDefault && family == "paragraph")
-                                defaultText = text.over(defaultText)
-                            name?.let {
-                                styles[it] =
-                                    OdtStyle(
-                                        parent,
-                                        text,
-                                        align,
-                                        breakBefore,
-                                        outline,
-                                        displayName,
-                                        fill,
-                                        listStyleOfStyle,
-                                    )
-                            }
-                            name = null
-                            family = null
+                            style?.let(::store)
+                            style = null
                         }
                         "text:list-style" -> listName = null
                     }
@@ -267,29 +224,64 @@ private class OdtStyles {
         }
     }
 
+    /** Properties outside a style, or in one without a family, are ignored. */
+    private fun readProperties(p: XmlPullParser, style: PendingStyle?) {
+        if (style?.family == null) return
+        when (p.name) {
+            "style:text-properties" -> style.text = textProperties(p)
+            "style:paragraph-properties" -> {
+                style.align = paragraphAlignOf(p.attr("fo:text-align"))
+                style.breakBefore = p.attr("fo:break-before") == "page"
+                style.fill = hexColor(p.attr("fo:background-color")) ?: style.fill
+            }
+            "style:table-cell-properties" -> style.fill = hexColor(p.attr("fo:background-color"))
+        }
+    }
+
+    private fun listLevel(p: XmlPullParser): ListLevel {
+        if (p.name == "text:list-level-style-bullet") {
+            return ListLevel(p.attr("text:bullet-char") ?: "•", "", "", "", 1)
+        }
+        val format =
+            when (p.attr("style:num-format")) {
+                "a" -> "lowerLetter"
+                "A" -> "upperLetter"
+                "i" -> "lowerRoman"
+                "I" -> "upperRoman"
+                "",
+                null -> "none"
+                else -> "decimal"
+            }
+        return ListLevel(
+            null,
+            format,
+            p.attr("style:num-prefix").orEmpty(),
+            p.attr("style:num-suffix").orEmpty(),
+            p.attr("text:start-value")?.toIntOrNull() ?: 1,
+        )
+    }
+
+    private fun store(style: PendingStyle) {
+        if (style.isDefault && style.family == "paragraph")
+            defaultText = style.text.over(defaultText)
+        style.name?.let { styles[it] = style.toStyle() }
+    }
+
     private fun textProperties(p: XmlPullParser) =
         OdtText(
-            bold =
-                p.attr("fo:font-weight")?.let { it == "bold" || (it.toIntOrNull() ?: 400) >= 600 },
+            bold = p.attr("fo:font-weight")?.let(::isBoldWeight),
             italic = p.attr("fo:font-style")?.let { it == "italic" || it == "oblique" },
             underline = p.attr("style:text-underline-style")?.let { it != "none" },
             strike = p.attr("style:text-line-through-style")?.let { it != "none" },
             color =
-                p.attr("fo:color")?.let { hexColor(it) }
+                hexColor(p.attr("fo:color"))
                     ?: p.attr("style:use-window-font-color")?.let { if (it == "true") 0 else null },
             highlight =
                 p.attr("fo:background-color")?.let {
                     if (it == "transparent") null else hexColor(it)
                 },
             sizePt = p.attr("fo:font-size")?.let(::odfLengthPt),
-            position =
-                p.attr("style:text-position")?.let {
-                    when {
-                        it.startsWith("super") || it.startsWith("33%") -> TextPosition.Superscript
-                        it.startsWith("sub") || it.startsWith("-33%") -> TextPosition.Subscript
-                        else -> TextPosition.Normal
-                    }
-                },
+            position = p.attr("style:text-position")?.let(::textPositionOf),
             monospace =
                 p.attr("style:font-name")?.let { font ->
                     MonospaceNames.any { font.contains(it, ignoreCase = true) }
@@ -299,7 +291,7 @@ private class OdtStyles {
     fun chain(name: String?): List<OdtStyle> {
         val out = ArrayList<OdtStyle>()
         var current = name
-        while (current != null && out.size < 16) {
+        while (current != null && out.size < MAX_STYLE_CHAIN) {
             val style = styles[current] ?: break
             out.add(style)
             current = style.parent
@@ -311,28 +303,17 @@ private class OdtStyles {
 
     /** 1..6 when the paragraph style (or one it inherits) is a heading or title style. */
     fun headingOf(name: String?): Int? {
-        for (s in chain(name)) {
-            s.outlineLevel?.let {
-                return it.coerceIn(1, 6)
+        val styleChain = chain(name)
+        styleChain
+            .firstNotNullOfOrNull { it.outlineLevel }
+            ?.let {
+                return it.coerceIn(1, MAX_HEADING_LEVEL)
             }
-        }
         val names =
             listOfNotNull(name) +
-                chain(name).mapNotNull { it.parent } +
-                chain(name).mapNotNull { it.displayName }
-        for (n in names) {
-            val lower = n.lowercase().replace("_20_", " ")
-            if (lower == "title") return 1
-            if (lower == "subtitle") return 2
-            if (lower.startsWith("heading"))
-                lower
-                    .filter { it.isDigit() }
-                    .toIntOrNull()
-                    ?.let {
-                        return it.coerceIn(1, 6)
-                    }
-        }
-        return null
+                styleChain.mapNotNull { it.parent } +
+                styleChain.mapNotNull { it.displayName }
+        return names.firstNotNullOfOrNull { namedHeadingLevel(it.lowercase().replace("_20_", " ")) }
     }
 
     companion object {
@@ -368,15 +349,7 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
                 XmlPullParser.START_TAG ->
                     when (p.name) {
                         "text:p",
-                        "text:h" -> {
-                            // An item's first paragraph carries its marker; any after it line up
-                            // with its text, under an empty marker.
-                            val marker = list?.let {
-                                if (it.markerUsed) ListMarker("", level) else it.marker
-                            }
-                            list?.markerUsed = true
-                            paragraph(blocks, marker)
-                        }
+                        "text:h" -> paragraph(blocks, list?.takeMarker(level))
                         "text:list" -> blocks.addAll(listBlock(list, level))
                         "table:table" -> blocks.add(table())
                         "text:sequence-decls",
@@ -397,8 +370,20 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
      * The list a list item belongs to: its style, and whether the item's marker has been used by
      * its first paragraph yet.
      */
-    private class ListContext(val styleName: String?, val marker: ListMarker?) {
-        var markerUsed = false
+    private class ListContext(
+        val styleName: String?,
+        val marker: ListMarker?,
+        private var markerUsed: Boolean = false,
+    ) {
+        /**
+         * An item's first paragraph carries its marker; any after it line up with its text, under
+         * an empty marker.
+         */
+        fun takeMarker(level: Int): ListMarker? {
+            val taken = if (markerUsed) ListMarker("", level) else marker
+            markerUsed = true
+            return taken
+        }
     }
 
     private fun listBlock(parent: ListContext?, parentLevel: Int): List<DocBlock> {
@@ -428,7 +413,7 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
                             blocks.addAll(
                                 body(
                                     "text:list-header",
-                                    ListContext(styleName, null).also { it.markerUsed = true },
+                                    ListContext(styleName, null, markerUsed = true),
                                     level,
                                 )
                             )
@@ -447,10 +432,12 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
             )
         }
         val counts =
-            counters.getOrPut(styleName) { IntArray(10) { lvl -> (levels[lvl]?.start ?: 1) - 1 } }
-        val lvl = level.coerceIn(0, 9)
+            counters.getOrPut(styleName) {
+                IntArray(LIST_LEVELS) { lvl -> (levels[lvl]?.start ?: 1) - 1 }
+            }
+        val lvl = level.coerceIn(0, LIST_LEVELS - 1)
         counts[lvl] = startValue ?: (counts[lvl] + 1)
-        for (deeper in lvl + 1 until 10) counts[deeper] = (levels[deeper]?.start ?: 1) - 1
+        for (deeper in lvl + 1 until LIST_LEVELS) counts[deeper] = (levels[deeper]?.start ?: 1) - 1
         val label =
             definition.prefix + listNumber(counts[lvl], definition.format) + definition.suffix
         return ListMarker(label, level)
@@ -469,7 +456,8 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
 
         val chain = styles.chain(styleName)
         val heading =
-            if (isHeading) (outline ?: styles.headingOf(styleName) ?: 1).coerceIn(1, 6)
+            if (isHeading)
+                (outline ?: styles.headingOf(styleName) ?: 1).coerceIn(1, MAX_HEADING_LEVEL)
             else styles.headingOf(styleName)
         val paragraph =
             DocParagraph(
@@ -494,14 +482,11 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
         runs: MutableList<TextRun>,
         after: MutableList<DocBlock>,
     ) {
-        val start = p.depth
-        while (true) {
-            when (p.next()) {
-                XmlPullParser.END_DOCUMENT -> return
+        p.readUntilEnd(endTag) { event ->
+            when (event) {
                 XmlPullParser.TEXT ->
                     if (p.text.isNotEmpty())
                         runs.add(TextRun(collapse(p.text), style.toStyle(link)))
-                XmlPullParser.END_TAG -> if (p.name == endTag && p.depth == start) return
                 XmlPullParser.START_TAG ->
                     when (p.name) {
                         "text:span" -> {
@@ -546,85 +531,73 @@ private class OdtBodyReader(private val p: XmlPullParser, private val styles: Od
         val widthPt = odfLengthPt(p.attr("svg:width"))
         val heightPt = odfLengthPt(p.attr("svg:height"))
         var description: String? = p.attr("draw:name")
-        val start = p.depth
         var image: String? = null
-        while (true) {
-            when (p.next()) {
-                XmlPullParser.END_DOCUMENT -> break
-                XmlPullParser.END_TAG -> if (p.name == "draw:frame" && p.depth == start) break
-                XmlPullParser.TEXT -> {}
-                XmlPullParser.START_TAG ->
-                    when (p.name) {
-                        // A frame may carry several renditions of one picture; the first is enough.
-                        "draw:image" ->
-                            if (image == null)
-                                image =
-                                    p.attr("xlink:href")
-                                        ?.takeIf { !it.contains("://") }
-                                        ?.removePrefix("./")
-                        "draw:text-box" -> after.addAll(body("draw:text-box", null, 0))
-                        "svg:desc",
-                        "svg:title" -> {
-                            if (p.next() == XmlPullParser.TEXT) description = p.text
-                        }
+        p.readUntilEnd("draw:frame") { event ->
+            if (event == XmlPullParser.START_TAG)
+                when (p.name) {
+                    // A frame may carry several renditions of one picture; the first is enough.
+                    "draw:image" ->
+                        if (image == null)
+                            image =
+                                p.attr("xlink:href")
+                                    ?.takeIf { !it.contains("://") }
+                                    ?.removePrefix("./")
+                    "draw:text-box" -> after.addAll(body("draw:text-box", null, 0))
+                    "svg:desc",
+                    "svg:title" -> {
+                        if (p.next() == XmlPullParser.TEXT) description = p.text
                     }
-            }
+                }
         }
         image?.let { after.add(DocImage(it, widthPt, heightPt, description)) }
     }
 
     private fun table(): DocTable {
         val rows = ArrayList<List<DocTableCell>>()
-        val start = p.depth
-        while (true) {
-            when (p.next()) {
-                XmlPullParser.END_DOCUMENT -> break
-                XmlPullParser.END_TAG -> if (p.name == "table:table" && p.depth == start) break
-                XmlPullParser.START_TAG -> if (p.name == "table:table-row") rows.add(tableRow())
-            }
+        p.readUntilEnd("table:table") { event ->
+            if (event == XmlPullParser.START_TAG && p.name == "table:table-row")
+                rows.add(tableRow())
         }
         return DocTable(rows)
     }
 
     private fun tableRow(): List<DocTableCell> {
         val cells = ArrayList<DocTableCell>()
-        val start = p.depth
-        while (true) {
-            when (p.next()) {
-                XmlPullParser.END_DOCUMENT -> break
-                XmlPullParser.END_TAG -> if (p.name == "table:table-row" && p.depth == start) break
-                XmlPullParser.START_TAG ->
-                    when (p.name) {
-                        "table:table-cell" -> {
-                            val span =
-                                p.attr("table:number-columns-spanned")
-                                    ?.toIntOrNull()
-                                    ?.coerceAtLeast(1) ?: 1
-                            val repeat =
-                                (p.attr("table:number-columns-repeated")?.toIntOrNull() ?: 1)
-                                    .coerceIn(1, MaxRepeat)
-                            val fill =
-                                styles.chain(p.attr("table:style-name")).firstNotNullOfOrNull {
-                                    it.fill
-                                }
-                            val blocks = body("table:table-cell", null, 0)
-                            repeat(repeat) { cells.add(DocTableCell(blocks, span, fill)) }
-                        }
-                        "table:covered-table-cell" -> {
-                            val repeat =
-                                (p.attr("table:number-columns-repeated")?.toIntOrNull() ?: 1)
-                                    .coerceIn(1, MaxRepeat)
-                            p.skipElement()
-                            // Covered by a cell to the left (column span) or above (row span): the
-                            // spanning cell already accounts for columns, so only rows need a
-                            // filler.
-                            if (cells.isEmpty() || cells.last().colSpan == 1)
-                                repeat(repeat) {
-                                    cells.add(DocTableCell(emptyList(), 1, null, covered = true))
-                                }
-                        }
+        p.readUntilEnd("table:table-row") { event ->
+            if (event == XmlPullParser.START_TAG)
+                when (p.name) {
+                    "table:table-cell" -> {
+                        val span =
+                            p.attr("table:number-columns-spanned")?.toIntOrNull()?.coerceAtLeast(1)
+                                ?: 1
+                        val repeat =
+                            (p.attr("table:number-columns-repeated")?.toIntOrNull() ?: 1).coerceIn(
+                                1,
+                                MaxRepeat,
+                            )
+                        val fill =
+                            styles.chain(p.attr("table:style-name")).firstNotNullOfOrNull {
+                                it.fill
+                            }
+                        val blocks = body("table:table-cell", null, 0)
+                        repeat(repeat) { cells.add(DocTableCell(blocks, span, fill)) }
                     }
-            }
+                    "table:covered-table-cell" -> {
+                        val repeat =
+                            (p.attr("table:number-columns-repeated")?.toIntOrNull() ?: 1).coerceIn(
+                                1,
+                                MaxRepeat,
+                            )
+                        p.skipElement()
+                        // Covered by a cell to the left (column span) or above (row span): the
+                        // spanning cell already accounts for columns, so only rows need a
+                        // filler.
+                        if (cells.isEmpty() || cells.last().colSpan == 1)
+                            repeat(repeat) {
+                                cells.add(DocTableCell(emptyList(), 1, null, covered = true))
+                            }
+                    }
+                }
         }
         return cells
     }

@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import java.io.Closeable
 import java.io.File
 import java.util.zip.ZipFile
+import org.xmlpull.v1.XmlPullParser
 import timber.log.Timber
 
 /**
@@ -56,7 +57,19 @@ class RichDocument(
 }
 
 /** Points per EMU, the unit Office drawings are sized in (914,400 to the inch). */
-internal const val PointsPerEmu = 72f / 914_400f
+internal const val POINTS_PER_EMU = 72f / 914_400f
+
+private const val ALPHABET_SIZE = 26
+private const val ZERO_PAD_BELOW = 10
+private const val ROMAN_LIMIT = 4000
+private const val HEX_RGB_LENGTH = 6
+internal const val HEX_RADIX = 16
+internal const val MAX_HEADING_LEVEL = 6
+
+/** Word's symbol fonts put their glyphs in this private-use block; elsewhere they mean nothing. */
+internal const val SYMBOL_FONT_FIRST = 0xF000
+internal const val SYMBOL_FONT_LAST = 0xF0FF
+private const val OPAQUE_ALPHA = 0xFF000000.toInt()
 
 /**
  * A list counter as a label in [format]: "decimal", "lowerLetter", "upperRoman" and so on, the
@@ -68,7 +81,7 @@ internal fun listNumber(n: Int, format: String): String =
         "upperLetter" -> letters(n)
         "lowerRoman" -> roman(n).lowercase()
         "upperRoman" -> roman(n)
-        "decimalZero" -> if (n < 10) "0$n" else n.toString()
+        "decimalZero" -> if (n < ZERO_PAD_BELOW) "0$n" else n.toString()
         "none" -> ""
         else -> n.toString()
     }
@@ -77,15 +90,15 @@ private fun letters(n: Int): String {
     val out = StringBuilder()
     var v = n
     while (v > 0) {
-        val rem = (v - 1) % 26
+        val rem = (v - 1) % ALPHABET_SIZE
         out.append('A' + rem)
-        v = (v - 1) / 26
+        v = (v - 1) / ALPHABET_SIZE
     }
     return out.reverse().toString()
 }
 
 private fun roman(n: Int): String {
-    if (n <= 0 || n >= 4000) return n.toString()
+    if (n <= 0 || n >= ROMAN_LIMIT) return n.toString()
     val values = intArrayOf(1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1)
     val symbols = arrayOf("M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I")
     val out = StringBuilder()
@@ -99,7 +112,76 @@ private fun roman(n: Int): String {
 
 /** A hex color like "FF0000" or "#ff0000" as opaque ARGB, or null for "auto" and anything else. */
 internal fun hexColor(value: String?): Int? {
-    val hex = value?.removePrefix("#") ?: return null
-    if (hex.length != 6) return null
-    return hex.toIntOrNull(16)?.let { it or 0xFF000000.toInt() }
+    val hex = value?.removePrefix("#")?.takeIf { it.length == HEX_RGB_LENGTH } ?: return null
+    return hex.toIntOrNull(HEX_RADIX)?.let { it or OPAQUE_ALPHA }
 }
+
+/**
+ * The heading level a lowercased style name implies: "title", "subtitle", "heading 2" and the like.
+ */
+internal fun namedHeadingLevel(name: String): Int? =
+    when {
+        name == "title" -> 1
+        name == "subtitle" -> 2
+        name.startsWith("heading") ->
+            name.filter { it.isDigit() }.toIntOrNull()?.coerceIn(1, MAX_HEADING_LEVEL)
+        else -> null
+    }
+
+/**
+ * A bullet's character, or a plain one by level when Word used a symbol-font glyph that only means
+ * something in that font.
+ */
+internal fun bulletLabel(text: String, level: Int): String {
+    val ch = text.firstOrNull()
+    if (ch == null || ch.code in SYMBOL_FONT_FIRST..SYMBOL_FONT_LAST || ch.isWhitespace())
+        return Bullets[level % Bullets.size]
+    return text
+}
+
+internal val Bullets = listOf("•", "◦", "▪")
+
+/** Adjacent runs with the same style joined, so the viewer builds fewer spans. */
+internal fun mergeRuns(runs: List<TextRun>): List<TextRun> {
+    if (runs.size < 2) return runs
+    val out = ArrayList<TextRun>(runs.size)
+    for (run in runs) {
+        val last = out.lastOrNull()
+        if (last != null && last.style == run.style)
+            out[out.lastIndex] = TextRun(last.text + run.text, run.style)
+        else out.add(run)
+    }
+    return out
+}
+
+internal fun XmlPullParser.attr(name: String): String? {
+    for (i in 0 until attributeCount) if (getAttributeName(i) == name) return getAttributeValue(i)
+    return null
+}
+
+internal fun XmlPullParser.skipElement() {
+    var depth = 1
+    while (depth > 0) {
+        when (next()) {
+            XmlPullParser.START_TAG -> depth++
+            XmlPullParser.END_TAG -> depth--
+            XmlPullParser.END_DOCUMENT -> return
+        }
+    }
+}
+
+/**
+ * Calls [onEvent] with each parser event after the current start tag, up to its matching [endTag]
+ * at the same depth or the end of the document.
+ */
+internal inline fun XmlPullParser.readUntilEnd(endTag: String, onEvent: (Int) -> Unit) {
+    val start = depth
+    var event = next()
+    while (event != XmlPullParser.END_DOCUMENT && !isEndOf(endTag, start)) {
+        onEvent(event)
+        event = next()
+    }
+}
+
+internal fun XmlPullParser.isEndOf(endTag: String, startDepth: Int): Boolean =
+    eventType == XmlPullParser.END_TAG && name == endTag && depth == startDepth

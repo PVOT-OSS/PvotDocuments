@@ -4,6 +4,8 @@
 package org.prauga.documents.formats.sheet
 
 import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.LocalDateTime
@@ -14,6 +16,8 @@ import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** Excel's built-in number formats by id, the ones a file uses without spelling them out. */
+// Ids from the ECMA-376 table of built-in number formats.
+@Suppress("MagicNumber")
 internal val BuiltInNumberFormats: Map<Int, String> =
     mapOf(
         0 to "General",
@@ -58,13 +62,13 @@ fun formatSheetNumber(value: Double, code: String, date1904: Boolean = false): S
     // shows without its sign — the section carries its own, or parentheses.
     val (cleaned, shown) =
         when {
-            value < 0 && compiled.size >= 2 -> compiled[1] to -value
-            value == 0.0 && compiled.size >= 3 -> compiled[2] to value
+            value < 0 && compiled.size > NEGATIVE_SECTION -> compiled[NEGATIVE_SECTION] to -value
+            value == 0.0 && compiled.size > ZERO_SECTION -> compiled[ZERO_SECTION] to value
             else -> compiled[0] to value
         }
-    if (cleaned.isConditional) return generalNumber(value)
     return runCatching {
         when {
+            cleaned.isConditional -> generalNumber(value)
             isDateFormat(cleaned.text) -> formatDate(shown, cleaned.text, date1904)
             cleaned.text.contains('/') && cleaned.text.contains('?') -> generalNumber(value)
             cleaned.text == "@" -> generalNumber(value)
@@ -86,17 +90,21 @@ private val compiledCodes = ThreadLocal.withInitial { HashMap<String, List<Clean
  * very small — Excel's own rule of thumb.
  */
 fun generalNumber(value: Double): String {
-    if (value.isNaN() || value.isInfinite()) return value.toString()
-    if (value == floor(value) && abs(value) < 1e11) return value.toLong().toString()
     val magnitude = abs(value)
-    if (magnitude >= 1e11 || magnitude < 1e-9) {
-        return DecimalFormat("0.#####E00", DecimalFormatSymbols(Locale.US))
-            .format(value)
-            .replace("E", "E+")
-            .replace("E+-", "E-")
+    return when {
+        value.isNaN() || value.isInfinite() -> value.toString()
+        value == floor(value) && magnitude < GENERAL_SCIENTIFIC_FROM -> value.toLong().toString()
+        magnitude >= GENERAL_SCIENTIFIC_FROM || magnitude < GENERAL_SCIENTIFIC_BELOW ->
+            DecimalFormat("0.#####E00", DecimalFormatSymbols(Locale.US))
+                .format(value)
+                .replace("E", "E+")
+                .replace("E+-", "E-")
+        else ->
+            BigDecimal(value)
+                .round(MathContext(GENERAL_SIGNIFICANT_DIGITS))
+                .stripTrailingZeros()
+                .toPlainString()
     }
-    val rounded = BigDecimal(value).round(java.math.MathContext(11)).stripTrailingZeros()
-    return rounded.toPlainString()
 }
 
 private fun splitSections(code: String): List<String> {
@@ -139,37 +147,44 @@ private fun cleanSection(section: String): CleanSection {
     var i = 0
     while (i < section.length) {
         val ch = section[i]
-        when {
-            ch == '[' -> {
-                val end = section.indexOf(']', i).takeIf { it > i } ?: section.length
-                val tag = section.substring(i + 1, end)
-                when {
-                    tag.startsWith("$") -> {
-                        val symbol = tag.drop(1).substringBefore('-')
-                        if (symbol.isNotEmpty()) out.append('"').append(symbol).append('"')
-                    }
-                    tag.startsWith("<") || tag.startsWith(">") || tag.startsWith("=") ->
+        i =
+            when (ch) {
+                '[' -> {
+                    val end = section.indexOf(']', i).takeIf { it > i } ?: section.length
+                    val tag = section.substring(i + 1, end)
+                    if (tag.startsWith("<") || tag.startsWith(">") || tag.startsWith("=")) {
                         conditional = true
-                    // Elapsed time ("[h]") is kept for the date formatter.
-                    tag.all {
-                        it == 'h' || it == 'H' || it == 'm' || it == 'M' || it == 's' || it == 'S'
-                    } -> out.append('[').append(tag).append(']')
+                    } else {
+                        appendTag(tag, out)
+                    }
+                    end + 1
                 }
-                i = end + 1
-                continue
+                '_',
+                '*' -> {
+                    if (ch == '_') out.append(' ')
+                    i + 2
+                }
+                else -> {
+                    out.append(ch)
+                    i + 1
+                }
             }
-            ch == '_' || ch == '*' -> {
-                if (ch == '_') out.append(' ')
-                i += 2
-                continue
-            }
-            else -> out.append(ch)
-        }
-        i++
     }
     // Not trimmed: a trailing space (or "_)" padding) lines positive numbers up with negative ones
     // in parentheses.
     return CleanSection(out.toString(), conditional)
+}
+
+/** What a bracketed tag that isn't a condition prints: a currency symbol or an elapsed time. */
+private fun appendTag(tag: String, out: StringBuilder) {
+    when {
+        tag.startsWith("$") -> {
+            val symbol = tag.drop(1).substringBefore('-')
+            if (symbol.isNotEmpty()) out.append('"').append(symbol).append('"')
+        }
+        // Elapsed time ("[h]") is kept for the date formatter.
+        tag.all { it in "hHmMsS" } -> out.append('[').append(tag).append(']')
+    }
 }
 
 private fun isDateFormat(text: String): Boolean {
@@ -189,66 +204,12 @@ private fun isDateFormat(text: String): Boolean {
  * to [DecimalFormat], which reads the same notation; literal text before and after is kept.
  */
 private fun formatPattern(value: Double, text: String, negativeSign: Boolean): String {
-    val prefix = StringBuilder()
-    val suffix = StringBuilder()
-    val pattern = StringBuilder()
-    var inPattern = false
-    var pastPattern = false
+    val parts = PatternParts()
     var i = 0
-    while (i < text.length) {
-        val ch = text[i]
-        val target = if (pastPattern) suffix else if (inPattern) pattern else prefix
-        when {
-            ch == '"' -> {
-                val end = text.indexOf('"', i + 1).takeIf { it > i } ?: text.length
-                (if (inPattern)
-                        suffix.also {
-                            pastPattern = true
-                            inPattern = false
-                        }
-                    else target)
-                    .append(text, i + 1, end)
-                i = end + 1
-                continue
-            }
-            ch == '\\' && i + 1 < text.length -> {
-                (if (inPattern)
-                        suffix.also {
-                            pastPattern = true
-                            inPattern = false
-                        }
-                    else target)
-                    .append(text[i + 1])
-                i += 2
-                continue
-            }
-            !pastPattern && (ch in "0#?.," || (inPattern && (ch == 'E' || ch == 'e'))) -> {
-                inPattern = true
-                pattern.append(if (ch == '?') '#' else if (ch == 'e') 'E' else ch)
-                if (
-                    (ch == 'E' || ch == 'e') &&
-                        i + 1 < text.length &&
-                        (text[i + 1] == '+' || text[i + 1] == '-')
-                )
-                    i++
-            }
-            ch == '%' -> {
-                if (inPattern) {
-                    pastPattern = true
-                    inPattern = false
-                }
-                (if (pastPattern) suffix else prefix).append('%')
-            }
-            else -> {
-                if (inPattern) {
-                    pastPattern = true
-                    inPattern = false
-                }
-                (if (pastPattern) suffix else prefix).append(ch)
-            }
-        }
-        i++
-    }
+    while (i < text.length) i = parts.read(text, i)
+    val prefix = parts.prefix
+    val suffix = parts.suffix
+    val pattern = parts.pattern
     if (pattern.isEmpty()) return (prefix.toString() + suffix).ifEmpty { generalNumber(value) }
     val percent = prefix.contains('%') || suffix.contains('%')
     var numberPattern = pattern.toString().trimEnd(',')
@@ -265,6 +226,51 @@ private fun formatPattern(value: Double, text: String, negativeSign: Boolean): S
 }
 
 /**
+ * A numeric section split into the literal text before the placeholders, them, and the text after.
+ */
+private class PatternParts {
+    val prefix = StringBuilder()
+    val pattern = StringBuilder()
+    val suffix = StringBuilder()
+    private var inPattern = false
+    private var pastPattern = false
+
+    /** Reads the token at [i] of [text] and returns where the next one starts. */
+    fun read(text: String, i: Int): Int {
+        val ch = text[i]
+        return when {
+            ch == '"' -> {
+                val end = text.indexOf('"', i + 1).takeIf { it > i } ?: text.length
+                literalTarget().append(text, i + 1, end)
+                end + 1
+            }
+            ch == '\\' && i + 1 < text.length -> {
+                literalTarget().append(text[i + 1])
+                i + 2
+            }
+            !pastPattern && (ch in "0#?.," || (inPattern && ch in "Ee")) -> {
+                inPattern = true
+                pattern.append(if (ch == '?') '#' else if (ch == 'e') 'E' else ch)
+                if (ch in "Ee" && i + 1 < text.length && text[i + 1] in "+-") i + 2 else i + 1
+            }
+            else -> {
+                literalTarget().append(ch)
+                i + 1
+            }
+        }
+    }
+
+    /** Literal text goes before the placeholders, or after them once they have started. */
+    private fun literalTarget(): StringBuilder {
+        if (inPattern) {
+            pastPattern = true
+            inPattern = false
+        }
+        return if (pastPattern) suffix else prefix
+    }
+}
+
+/**
  * [DecimalFormat]s by pattern, kept per thread: a workbook formats hundreds of thousands of cells
  * with a handful of patterns, and building a [DecimalFormat] is the slow part.
  */
@@ -273,144 +279,169 @@ private val decimalFormats = ThreadLocal.withInitial { HashMap<String, DecimalFo
 private fun decimalFormat(pattern: String): DecimalFormat =
     checkNotNull(decimalFormats.get()).getOrPut(pattern) {
         DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.getDefault())).apply {
-            roundingMode = java.math.RoundingMode.HALF_UP
+            roundingMode = RoundingMode.HALF_UP
         }
     }
 
 /** Two digits, zero-padded, without the cost of [String.format]. */
-private fun pad2(n: Int): String = if (n in 0..9) "0$n" else n.toString()
+private fun pad2(n: Int): String = if (n in 0 until FIRST_TWO_DIGIT_NUMBER) "0$n" else n.toString()
 
 /**
  * A date or time from Excel's serial number: days since 1899-12-30 (1904-01-01 in the 1904 system),
  * the fraction being the time of day.
  */
-private fun formatDate(serial: Double, text: String, date1904: Boolean): String {
-    val base =
-        if (date1904) LocalDateTime.of(1904, 1, 1, 0, 0) else LocalDateTime.of(1899, 12, 30, 0, 0)
-    val totalSeconds = (serial * 86_400.0).roundToLong()
-    val dateTime = base.plusSeconds(totalSeconds)
-    val out = StringBuilder()
-    val hasAmPm =
+private fun formatDate(serial: Double, text: String, date1904: Boolean): String =
+    DateFormatter(serial, text, date1904).format()
+
+private class DateFormatter(
+    private val serial: Double,
+    private val text: String,
+    date1904: Boolean,
+) {
+    private val totalSeconds = (serial * SECONDS_PER_DAY).roundToLong()
+    private val dateTime = (if (date1904) EPOCH_1904 else EPOCH_1900).plusSeconds(totalSeconds)
+    private val hasAmPm =
         text.contains("AM/PM", ignoreCase = true) || text.contains("A/P", ignoreCase = true)
-    var i = 0
+    private val out = StringBuilder()
     // "m" means month unless it follows an hour or precedes seconds, when it means minutes.
-    var lastWasHour = false
-    while (i < text.length) {
+    private var lastWasHour = false
+
+    fun format(): String {
+        var i = 0
+        while (i < text.length) i = read(i)
+        return out.toString()
+    }
+
+    /** Formats the token at [i] and returns where the next one starts. */
+    private fun read(i: Int): Int {
         val ch = text[i]
         val lower = ch.lowercaseChar()
-        fun run(): Int {
-            var n = 0
-            while (i + n < text.length && text[i + n].lowercaseChar() == lower) n++
-            return n
-        }
-        when {
+        return when {
             ch == '"' -> {
                 val end = text.indexOf('"', i + 1).takeIf { it > i } ?: text.length
                 out.append(text, i + 1, end)
-                i = end + 1
-                continue
+                end + 1
             }
             ch == '\\' && i + 1 < text.length -> {
                 out.append(text[i + 1])
-                i += 2
-                continue
+                i + 2
             }
-            ch == '[' -> {
-                val end = text.indexOf(']', i).takeIf { it > i } ?: text.length
-                val tag = text.substring(i + 1, end).lowercase()
-                when (tag.firstOrNull()) {
-                    'h' -> out.append(totalSeconds / 3600)
-                    'm' -> out.append(totalSeconds / 60)
-                    's' -> out.append(totalSeconds)
-                }
-                i = end + 1
-                continue
+            ch == '[' -> elapsed(i)
+            text.startsWith(AM_PM, i, ignoreCase = true) -> {
+                out.append(if (dateTime.hour < NOON) "AM" else "PM")
+                i + AM_PM.length
             }
-            text.startsWith("AM/PM", i, ignoreCase = true) -> {
-                out.append(if (dateTime.hour < 12) "AM" else "PM")
-                i += 5
-                continue
+            text.startsWith(A_P, i, ignoreCase = true) -> {
+                out.append(if (dateTime.hour < NOON) "A" else "P")
+                i + A_P.length
             }
-            text.startsWith("A/P", i, ignoreCase = true) -> {
-                out.append(if (dateTime.hour < 12) "A" else "P")
-                i += 3
-                continue
+            lower in "ydhms" -> field(i, lower)
+            ch == '.' && i + 1 < text.length && text[i + 1] == '0' -> fraction(i)
+            else -> {
+                out.append(ch)
+                i + 1
             }
-            lower == 'y' -> {
-                val n = run()
-                out.append(if (n <= 2) pad2(dateTime.year % 100) else dateTime.year.toString())
-                i += n
-                lastWasHour = false
-                continue
-            }
-            lower == 'd' -> {
-                val n = run()
-                out.append(
-                    when (n) {
-                        1 -> dateTime.dayOfMonth.toString()
-                        2 -> pad2(dateTime.dayOfMonth)
-                        3 -> dateTime.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                        else ->
-                            dateTime.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                    }
-                )
-                i += n
-                lastWasHour = false
-                continue
-            }
-            lower == 'h' -> {
-                val n = run()
-                val hour =
-                    if (hasAmPm) (dateTime.hour % 12).let { if (it == 0) 12 else it }
-                    else dateTime.hour
-                out.append(if (n >= 2) pad2(hour) else hour.toString())
-                i += n
-                lastWasHour = true
-                continue
-            }
-            lower == 'm' -> {
-                val n = run()
-                val nextIsSeconds =
-                    text.substring(i + n).trimStart(':', ' ', '.').firstOrNull()?.lowercaseChar() ==
-                        's'
-                if ((lastWasHour || nextIsSeconds) && n <= 2) {
-                    out.append(if (n == 2) pad2(dateTime.minute) else dateTime.minute.toString())
-                } else {
-                    out.append(
-                        when (n) {
-                            1 -> dateTime.monthValue.toString()
-                            2 -> pad2(dateTime.monthValue)
-                            3 -> dateTime.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                            5 ->
-                                dateTime.month.getDisplayName(TextStyle.NARROW, Locale.getDefault())
-                            else ->
-                                dateTime.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                        }
-                    )
-                }
-                i += n
-                lastWasHour = false
-                continue
-            }
-            lower == 's' -> {
-                val n = run()
-                out.append(if (n >= 2) pad2(dateTime.second) else dateTime.second.toString())
-                i += n
-                lastWasHour = false
-                continue
-            }
-            ch == '.' && i + 1 < text.length && text[i + 1] == '0' -> {
-                var n = 0
-                while (i + 1 + n < text.length && text[i + 1 + n] == '0') n++
-                val fraction = (serial * 86_400.0) - floor(serial * 86_400.0)
-                out.append('.')
-                    .append("%0${n}d".format((fraction * Math.pow(10.0, n.toDouble())).toLong()))
-                i += 1 + n
-                continue
-            }
-            else -> out.append(ch)
         }
-        i++
     }
-    return out.toString()
+
+    /** "[h]", "[mm]" or "[ss]": the whole duration in that unit. */
+    private fun elapsed(i: Int): Int {
+        val end = text.indexOf(']', i).takeIf { it > i } ?: text.length
+        when (text.substring(i + 1, end).lowercase().firstOrNull()) {
+            'h' -> out.append(totalSeconds / SECONDS_PER_HOUR)
+            'm' -> out.append(totalSeconds / SECONDS_PER_MINUTE)
+            's' -> out.append(totalSeconds)
+        }
+        return end + 1
+    }
+
+    /** A run of the same date or time letter, [lower], starting at [i]. */
+    private fun field(i: Int, lower: Char): Int {
+        var n = 0
+        while (i + n < text.length && text[i + n].lowercaseChar() == lower) n++
+        out.append(
+            when (lower) {
+                'y' -> year(n)
+                'd' -> day(n)
+                'h' -> hour(n)
+                'm' -> monthOrMinute(i, n)
+                else -> if (n >= 2) pad2(dateTime.second) else dateTime.second.toString()
+            }
+        )
+        lastWasHour = lower == 'h'
+        return i + n
+    }
+
+    private fun year(n: Int): String =
+        if (n <= 2) pad2(dateTime.year % YEARS_PER_CENTURY) else dateTime.year.toString()
+
+    private fun day(n: Int): String =
+        when (n) {
+            1 -> dateTime.dayOfMonth.toString()
+            2 -> pad2(dateTime.dayOfMonth)
+            SHORT_NAME_LETTERS ->
+                dateTime.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            else -> dateTime.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        }
+
+    private fun hour(n: Int): String {
+        val hour =
+            if (hasAmPm)
+                (dateTime.hour % HOURS_PER_HALF_DAY).let { if (it == 0) HOURS_PER_HALF_DAY else it }
+            else dateTime.hour
+        return if (n >= 2) pad2(hour) else hour.toString()
+    }
+
+    private fun monthOrMinute(i: Int, n: Int): String {
+        val nextIsSeconds =
+            text.substring(i + n).trimStart(':', ' ', '.').firstOrNull()?.lowercaseChar() == 's'
+        return if ((lastWasHour || nextIsSeconds) && n <= 2) {
+            if (n == 2) pad2(dateTime.minute) else dateTime.minute.toString()
+        } else {
+            when (n) {
+                1 -> dateTime.monthValue.toString()
+                2 -> pad2(dateTime.monthValue)
+                SHORT_NAME_LETTERS ->
+                    dateTime.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                NARROW_NAME_LETTERS ->
+                    dateTime.month.getDisplayName(TextStyle.NARROW, Locale.getDefault())
+                else -> dateTime.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+            }
+        }
+    }
+
+    /** ".0", ".00", ...: fractions of a second, to as many digits as there are zeros. */
+    private fun fraction(i: Int): Int {
+        var n = 0
+        while (i + 1 + n < text.length && text[i + 1 + n] == '0') n++
+        val fraction = (serial * SECONDS_PER_DAY) - floor(serial * SECONDS_PER_DAY)
+        out.append('.')
+            .append("%0${n}d".format((fraction * Math.pow(DECIMAL_BASE, n.toDouble())).toLong()))
+        return i + 1 + n
+    }
+
+    companion object {
+        private val EPOCH_1900 = LocalDateTime.of(1899, 12, 30, 0, 0)
+        private val EPOCH_1904 = LocalDateTime.of(1904, 1, 1, 0, 0)
+    }
 }
+
+private const val NEGATIVE_SECTION = 1
+private const val ZERO_SECTION = 2
+
+private const val GENERAL_SIGNIFICANT_DIGITS = 11
+private const val GENERAL_SCIENTIFIC_FROM = 1e11
+private const val GENERAL_SCIENTIFIC_BELOW = 1e-9
+
+private const val FIRST_TWO_DIGIT_NUMBER = 10
+private const val SECONDS_PER_DAY = 86_400.0
+private const val SECONDS_PER_HOUR = 3600
+private const val SECONDS_PER_MINUTE = 60
+private const val NOON = 12
+private const val HOURS_PER_HALF_DAY = 12
+private const val YEARS_PER_CENTURY = 100
+private const val SHORT_NAME_LETTERS = 3
+private const val NARROW_NAME_LETTERS = 5
+private const val DECIMAL_BASE = 10.0
+private const val AM_PM = "AM/PM"
+private const val A_P = "A/P"

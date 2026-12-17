@@ -6,6 +6,7 @@ package org.prauga.documents.formats.slides
 import androidx.core.graphics.ColorUtils
 import java.io.File
 import java.util.zip.ZipFile
+import kotlin.math.abs
 import org.prauga.documents.formats.richtext.Bullets
 import org.prauga.documents.formats.richtext.ParagraphAlign
 import org.prauga.documents.formats.richtext.RunStyle
@@ -31,20 +32,45 @@ fun parseOdp(file: File): Presentation {
             fun tree(name: String) =
                 zip.getEntry(name)?.let { e -> zip.getInputStream(e).use(::parseXmlTree) }
             val content = tree("content.xml") ?: error("Not an OpenDocument presentation")
-            OdpReader(content, tree("styles.xml")).read()
+            OdpReader(content, OdpStyles(content, tree("styles.xml"))).read()
         }
     return Presentation(result.slides, result.width, result.height, file)
 }
 
+private const val DEFAULT_SIZE_PT = 18f
+private const val HAIRLINE_PT = 0.75f
+private const val LEVEL_INDENT_PT = 24f
+private const val GRADIENT_MIDPOINT = 0.5f
+
+/** How far a style's parent chain is followed, against cycles. */
+private const val MAX_STYLE_DEPTH = 16
+
+/** Outline styles are numbered 1 to 9. */
+private const val MAX_OUTLINE_LEVEL = 9
+
+private const val PERCENT = 100f
+private const val CHANNEL_MAX = 255
+private const val ALPHA_SHIFT = 24
+private const val RGB_MASK = 0x00FFFFFF
+private const val NORMAL_WEIGHT = 400
+private const val BOLD_WEIGHT = 600
+
+private val WHITESPACE = Regex("[\\n\\r\\t]+")
+private val ROTATE = Regex("rotate\\s*\\(\\s*(-?[\\d.]+)")
+private val TRANSLATE = Regex("translate\\s*\\(\\s*([-\\d.]+\\w*)\\s+([-\\d.]+\\w*)")
+private val OUTLINE_STYLE = Regex("^(.*-outline)\\d$")
+
 private class OdpResult(val slides: List<Slide>, val width: Float, val height: Float)
 
-private class OdpReader(private val content: XmlNode, private val stylesXml: XmlNode?) {
-    /** Every style by name, from both files (content's automatic styles win on a clash). */
+/** Every style by name, from both files (content's automatic styles win on a clash). */
+private class OdpStyles(content: XmlNode, stylesXml: XmlNode?) {
     private val styles = HashMap<String, XmlNode>()
     private val listStyles = HashMap<String, XmlNode>()
-    private val pageLayouts = HashMap<String, XmlNode>()
-    private val masters = HashMap<String, XmlNode>()
+    private val pageLayoutMap = HashMap<String, XmlNode>()
+    private val masterMap = HashMap<String, XmlNode>()
     private val gradients = HashMap<String, XmlNode>()
+    val pageLayouts: Map<String, XmlNode> = pageLayoutMap
+    val masters: Map<String, XmlNode> = masterMap
 
     init {
         for (root in listOfNotNull(stylesXml, content)) {
@@ -57,8 +83,8 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
                         "style:style",
                         "style:default-style" -> styles[name] = s
                         "text:list-style" -> listStyles[name] = s
-                        "style:page-layout" -> pageLayouts[name] = s
-                        "style:master-page" -> masters[name] = s
+                        "style:page-layout" -> pageLayoutMap[name] = s
+                        "style:master-page" -> masterMap[name] = s
                         "draw:gradient" -> gradients[name] = s
                     }
                 }
@@ -70,56 +96,18 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
      * A property of [element] ("style:graphic-properties"...) for style [name], looked up through
      * its parents.
      */
-    private fun prop(name: String?, element: String, attribute: String): String? {
-        var current = name
-        var guard = 0
-        while (current != null && guard++ < 16) {
-            val style = styles[current] ?: return null
-            style.child(element)?.attr(attribute)?.let {
-                return it
+    fun prop(name: String?, element: String, attribute: String): String? =
+        generateSequence(name?.let { styles[it] }) { style ->
+                style.attr("style:parent-style-name")?.let { styles[it] }
             }
-            current = style.attr("style:parent-style-name")
-        }
-        return null
+            .take(MAX_STYLE_DEPTH)
+            .firstNotNullOfOrNull { it.child(element)?.attr(attribute) }
+
+    fun background(styleName: String?): SlideFill? = styleName?.let {
+        fillOf(it, "style:drawing-page-properties")
     }
 
-    fun read(): OdpResult {
-        val pages =
-            content.at("office:body", "office:presentation")?.children("draw:page").orEmpty()
-        val firstMaster =
-            pages.firstOrNull()?.attr("draw:master-page-name")?.let { masters[it] }
-                ?: masters.values.firstOrNull()
-        val layout =
-            firstMaster
-                ?.attr("style:page-layout-name")
-                ?.let { pageLayouts[it] }
-                ?.child("style:page-layout-properties")
-        val width = odfLengthPt(layout?.attr("fo:page-width")) ?: 793.7f
-        val height = odfLengthPt(layout?.attr("fo:page-height")) ?: 446.4f
-        var number = 0
-        val slides = pages.mapNotNull { page ->
-            val pageStyle = page.attr("draw:style-name")
-            if (
-                prop(pageStyle, "style:drawing-page-properties", "presentation:visibility") ==
-                    "hidden"
-            )
-                return@mapNotNull null
-            number++
-            val master = page.attr("draw:master-page-name")?.let { masters[it] }
-            val shapes = ArrayList<SlideShape>()
-            master?.let { m -> collectShapes(m, shapes, decorationsOnly = true, number) }
-            collectShapes(page, shapes, decorationsOnly = false, number)
-            Slide(background(pageStyle) ?: background(master?.attr("draw:style-name")), shapes)
-        }
-        return OdpResult(slides, width, height)
-    }
-
-    private fun background(styleName: String?): SlideFill? {
-        styleName ?: return null
-        return fillOf(styleName, "style:drawing-page-properties")
-    }
-
-    private fun fillOf(styleName: String?, element: String): SlideFill? {
+    fun fillOf(styleName: String?, element: String): SlideFill? {
         return when (prop(styleName, element, "draw:fill")) {
             "solid" ->
                 hexColor(prop(styleName, element, "draw:fill-color"))?.let {
@@ -132,7 +120,7 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
                         val a = hexColor(g.attr("draw:start-color"))
                         val b = hexColor(g.attr("draw:end-color"))
                         if (a != null && b != null)
-                            SlideFill.Solid(ColorUtils.blendARGB(a, b, 0.5f))
+                            SlideFill.Solid(ColorUtils.blendARGB(a, b, GRADIENT_MIDPOINT))
                         else (a ?: b)?.let { SlideFill.Solid(it) }
                     }
             else -> null
@@ -143,20 +131,102 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
         val opacity =
             prop(styleName, element, "draw:opacity")?.removeSuffix("%")?.toFloatOrNull()
                 ?: return color
-        return (color and 0x00FFFFFF) or ((opacity / 100f * 255).toInt().coerceIn(0, 255) shl 24)
+        val alpha = (opacity / PERCENT * CHANNEL_MAX).toInt().coerceIn(0, CHANNEL_MAX)
+        return (color and RGB_MASK) or (alpha shl ALPHA_SHIFT)
     }
 
-    private fun lineOf(styleName: String?): SlideLine? {
-        val stroke = prop(styleName, "style:graphic-properties", "draw:stroke") ?: return null
-        if (stroke == "none") return null
+    fun lineOf(styleName: String?): SlideLine? {
+        val stroke = prop(styleName, "style:graphic-properties", "draw:stroke")
+        if (stroke == null || stroke == "none") return null
         val color =
             hexColor(prop(styleName, "style:graphic-properties", "svg:stroke-color"))
                 ?: 0xFF000000.toInt()
         val width =
             odfLengthPt(prop(styleName, "style:graphic-properties", "svg:stroke-width"))?.takeIf {
                 it > 0f
-            } ?: HairlinePt
+            } ?: HAIRLINE_PT
         return SlideLine(color, width)
+    }
+
+    /** The bullet for [level] of list style [name], or a plain bullet by level. */
+    fun bulletFor(name: String?, level: Int): String? {
+        val style = name?.let { listStyles[it] }
+        val levelStyle =
+            style?.children?.firstOrNull {
+                (it.attr("text:level")?.toIntOrNull() ?: 1) == level + 1
+            }
+        return when (levelStyle?.name) {
+            "text:list-level-style-bullet" ->
+                levelStyle.attr("text:bullet-char")?.let { bulletLabel(it, level) }
+            "text:list-level-style-number" -> null
+            else -> Bullets[level % Bullets.size]
+        }
+    }
+
+    /**
+     * "Default-outline1" for a frame styled "Default-outline1" at level 0, "...outline3" at level
+     * 2: the master's per-level outline styles.
+     */
+    fun outlineLevelStyle(frameStyle: String, level: Int): String? =
+        generateSequence(frameStyle) { styles[it]?.attr("style:parent-style-name") }
+            .take(MAX_STYLE_DEPTH)
+            .firstNotNullOfOrNull { OUTLINE_STYLE.find(it) }
+            ?.let { match ->
+                "${match.groupValues[1]}${(level + 1).coerceIn(1, MAX_OUTLINE_LEVEL)}"
+                    .takeIf { it in styles }
+            }
+
+    fun spanStyle(name: String?, base: RunStyle): RunStyle {
+        if (name == null) return base
+        fun t(attr: String) = prop(name, "style:text-properties", attr)
+        return base.copy(
+            bold = t("fo:font-weight")?.let(::isBold) ?: base.bold,
+            italic = t("fo:font-style")?.let { it == "italic" || it == "oblique" } ?: base.italic,
+            underline = t("style:text-underline-style")?.let { it != "none" } ?: base.underline,
+            strike = t("style:text-line-through-style")?.let { it != "none" } ?: base.strike,
+            color = hexColor(t("fo:color")) ?: base.color,
+            highlight = t("fo:background-color")?.let(::highlightColor) ?: base.highlight,
+            sizePt = scaledSize(t("fo:font-size"), base.sizePt),
+        )
+    }
+}
+
+private class OdpReader(private val content: XmlNode, private val styles: OdpStyles) {
+    fun read(): OdpResult {
+        val pages =
+            content.at("office:body", "office:presentation")?.children("draw:page").orEmpty()
+        val firstMaster =
+            pages.firstOrNull()?.attr("draw:master-page-name")?.let { styles.masters[it] }
+                ?: styles.masters.values.firstOrNull()
+        val layout =
+            firstMaster
+                ?.attr("style:page-layout-name")
+                ?.let { styles.pageLayouts[it] }
+                ?.child("style:page-layout-properties")
+        val width = odfLengthPt(layout?.attr("fo:page-width")) ?: 793.7f
+        val height = odfLengthPt(layout?.attr("fo:page-height")) ?: 446.4f
+        var number = 0
+        val slides = pages.mapNotNull { page ->
+            val pageStyle = page.attr("draw:style-name")
+            if (
+                styles.prop(
+                    pageStyle,
+                    "style:drawing-page-properties",
+                    "presentation:visibility",
+                ) == "hidden"
+            )
+                return@mapNotNull null
+            number++
+            val master = page.attr("draw:master-page-name")?.let { styles.masters[it] }
+            val shapes = ArrayList<SlideShape>()
+            master?.let { m -> collectShapes(m, shapes, decorationsOnly = true, number) }
+            collectShapes(page, shapes, decorationsOnly = false, number)
+            Slide(
+                styles.background(pageStyle) ?: styles.background(master?.attr("draw:style-name")),
+                shapes,
+            )
+        }
+        return OdpResult(slides, width, height)
     }
 
     private fun collectShapes(
@@ -187,117 +257,76 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
         }
     }
 
-    private fun frameOf(node: XmlNode): SlideFrame? {
-        val x = odfLengthPt(node.attr("svg:x")) ?: 0f
-        val y = odfLengthPt(node.attr("svg:y")) ?: 0f
-        val w = odfLengthPt(node.attr("svg:width")) ?: return null
-        val h = odfLengthPt(node.attr("svg:height")) ?: return null
-        // draw:transform="rotate (r) translate (x y)": the angle is in radians, counter-clockwise.
-        val transform = node.attr("draw:transform")
-        if (transform != null) {
-            val angle =
-                Regex("rotate\\s*\\(\\s*(-?[\\d.]+)")
-                    .find(transform)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.toFloatOrNull()
-            val tx = Regex("translate\\s*\\(\\s*([-\\d.]+\\w*)\\s+([-\\d.]+\\w*)").find(transform)
-            if (angle != null && tx != null) {
-                val px = odfLengthPt(tx.groupValues[1]) ?: x
-                val py = odfLengthPt(tx.groupValues[2]) ?: y
-                // The translate places the rotated top-left corner; recover the unrotated frame
-                // by rotating that corner back around the shape's centre.
-                val rad = angle.toDouble()
-                val cx = px + (w / 2) * Math.cos(rad).toFloat() + (h / 2) * Math.sin(rad).toFloat()
-                val cy = py - (w / 2) * Math.sin(rad).toFloat() + (h / 2) * Math.cos(rad).toFloat()
-                return SlideFrame(cx - w / 2, cy - h / 2, w, h, (-Math.toDegrees(rad)).toFloat())
-            }
-        }
-        return SlideFrame(x, y, w, h)
-    }
-
     private fun frame(node: XmlNode, number: Int): SlideShape? {
         val frame = frameOf(node) ?: return null
+        val image = node.child("draw:image")
+        val tableNode = node.child("table:table")
+        val box = node.child("draw:text-box")
+        return when {
+            image != null -> picture(node, image, frame)
+            tableNode != null -> table(tableNode, frame, number)
+            box != null -> textFrame(node, box, frame, number)
+            else -> null
+        }
+    }
+
+    private fun textFrame(
+        node: XmlNode,
+        box: XmlNode,
+        frame: SlideFrame,
+        number: Int,
+    ): SlideShape? {
         val styleName = node.attr("presentation:style-name") ?: node.attr("draw:style-name")
-        node.child("draw:image")?.let { image ->
-            val href =
-                image.attr("xlink:href")?.takeIf { !it.contains("://") }?.removePrefix("./")
-                    ?: return null
-            return SlideShape.Picture(
-                frame,
-                href,
-                description =
-                    node.child("svg:desc")?.allText() ?: node.child("svg:title")?.allText(),
-            )
-        }
-        node.child("table:table")?.let {
-            return table(it, frame, number)
-        }
-        val box = node.child("draw:text-box") ?: return null
         val text =
             text(box, styleName, number, outline = node.attr("presentation:class") == "outline")
-        val fill = fillOf(node.attr("draw:style-name") ?: styleName, "style:graphic-properties")
-        val line = lineOf(node.attr("draw:style-name") ?: styleName)
-        if (text.paragraphs.none { it.runs.isNotEmpty() } && fill == null && line == null)
-            return null
-        return SlideShape.Shape(frame, SlideGeometry.Rectangle, fill, line, text)
+        val fill =
+            styles.fillOf(node.attr("draw:style-name") ?: styleName, "style:graphic-properties")
+        val line = styles.lineOf(node.attr("draw:style-name") ?: styleName)
+        return if (text.paragraphs.none { it.runs.isNotEmpty() } && fill == null && line == null)
+            null
+        else SlideShape.Shape(frame, SlideGeometry.Rectangle, fill, line, text)
     }
 
     private fun shape(node: XmlNode, number: Int): SlideShape? {
         val frame = frameOf(node) ?: return null
         val styleName = node.attr("draw:style-name") ?: node.attr("presentation:style-name")
-        val geometry =
-            when (node.name) {
-                "draw:ellipse" -> SlideGeometry.Ellipse
-                "draw:rect" ->
-                    if (node.attr("draw:corner-radius") != null) SlideGeometry.RoundRectangle
-                    else SlideGeometry.Rectangle
-                else ->
-                    when (node.child("draw:enhanced-geometry")?.attr("draw:type")) {
-                        "ellipse",
-                        "circle" -> SlideGeometry.Ellipse
-                        "round-rectangle",
-                        "round-quadrat" -> SlideGeometry.RoundRectangle
-                        "isosceles-triangle",
-                        "right-triangle" -> SlideGeometry.Triangle
-                        "right-arrow" -> SlideGeometry.RightArrow
-                        "chevron",
-                        "pentagon-right" -> SlideGeometry.Chevron
-                        "diamond" -> SlideGeometry.Diamond
-                        else -> SlideGeometry.Rectangle
-                    }
-            }
-        val fill = fillOf(styleName, "style:graphic-properties")
-        val line = lineOf(styleName)
+        val fill = styles.fillOf(styleName, "style:graphic-properties")
+        val line = styles.lineOf(styleName)
         val text =
             text(node, styleName, number, outline = false).takeIf { t ->
                 t.paragraphs.any { it.runs.isNotEmpty() }
             }
-        if (fill == null && line == null && text == null) return null
         // Text in a shape sits in its middle unless the style says otherwise.
         val explicitAnchor =
-            prop(styleName, "style:graphic-properties", "draw:textarea-vertical-align")
-        return SlideShape.Shape(
-            frame,
-            geometry,
-            fill,
-            line,
-            if (explicitAnchor == null) text?.copy(anchor = SlideTextAnchor.Middle) else text,
-        )
+            styles.prop(styleName, "style:graphic-properties", "draw:textarea-vertical-align")
+        return if (fill == null && line == null && text == null) null
+        else
+            SlideShape.Shape(
+                frame,
+                geometry(node),
+                fill,
+                line,
+                if (explicitAnchor == null) text?.copy(anchor = SlideTextAnchor.Middle) else text,
+            )
     }
 
     private fun line(node: XmlNode): SlideShape? {
-        val x1 = odfLengthPt(node.attr("svg:x1")) ?: return null
-        val y1 = odfLengthPt(node.attr("svg:y1")) ?: return null
-        val x2 = odfLengthPt(node.attr("svg:x2")) ?: return null
-        val y2 = odfLengthPt(node.attr("svg:y2")) ?: return null
-        val line = lineOf(node.attr("draw:style-name")) ?: SlideLine(0xFF000000.toInt(), HairlinePt)
+        val ends = listOf("svg:x1", "svg:y1", "svg:x2", "svg:y2").map { odfLengthPt(node.attr(it)) }
+        if (null in ends) return null
+        val coords = ends.filterNotNull()
+        val x1 = coords[0]
+        val y1 = coords[1]
+        val x2 = coords[2]
+        val y2 = coords[3]
+        val line =
+            styles.lineOf(node.attr("draw:style-name"))
+                ?: SlideLine(0xFF000000.toInt(), HAIRLINE_PT)
         return SlideShape.Shape(
             SlideFrame(
                 minOf(x1, x2),
                 minOf(y1, y2),
-                kotlin.math.abs(x2 - x1),
-                kotlin.math.abs(y2 - y1),
+                abs(x2 - x1),
+                abs(y2 - y1),
             ),
             SlideGeometry.Line,
             null,
@@ -331,9 +360,10 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
                     SlideTableCell(
                         text = text(cell, style, number, outline = false),
                         fill =
-                            (fillOf(style, "style:graphic-properties") as? SlideFill.Solid)?.color
+                            (styles.fillOf(style, "style:graphic-properties") as? SlideFill.Solid)
+                                ?.color
                                 ?: hexColor(
-                                    prop(
+                                    styles.prop(
                                         style,
                                         "style:table-cell-properties",
                                         "fo:background-color",
@@ -362,15 +392,15 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
     ): SlideText {
         val paragraphs = ArrayList<SlideParagraph>()
         readBlocks(container, frameStyle, number, outline, level = -1, listStyle = null, paragraphs)
+        fun graphicProp(attr: String) = styles.prop(frameStyle, "style:graphic-properties", attr)
         val anchor =
-            when (prop(frameStyle, "style:graphic-properties", "draw:textarea-vertical-align")) {
+            when (graphicProp("draw:textarea-vertical-align")) {
                 "middle" -> SlideTextAnchor.Middle
                 "bottom" -> SlideTextAnchor.Bottom
                 else -> SlideTextAnchor.Top
             }
         fun pad(side: String) =
-            odfLengthPt(prop(frameStyle, "style:graphic-properties", "fo:padding-$side"))
-                ?: odfLengthPt(prop(frameStyle, "style:graphic-properties", "fo:padding"))
+            odfLengthPt(graphicProp("fo:padding-$side")) ?: odfLengthPt(graphicProp("fo:padding"))
         return SlideText(
             paragraphs = paragraphs,
             anchor = anchor,
@@ -396,7 +426,7 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
                 "text:p",
                 "text:h" -> {
                     val bullet =
-                        if (level >= 0 && firstInItem) bulletFor(listStyle, level) else null
+                        if (level >= 0 && firstInItem) styles.bulletFor(listStyle, level) else null
                     out.add(
                         paragraph(node, frameStyle, number, bullet, level.coerceAtLeast(0), outline)
                     )
@@ -420,21 +450,6 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
         }
     }
 
-    /** The bullet for [level] of list style [name], or a plain bullet by level. */
-    private fun bulletFor(name: String?, level: Int): String? {
-        val style = name?.let { listStyles[it] }
-        val levelStyle =
-            style?.children?.firstOrNull {
-                (it.attr("text:level")?.toIntOrNull() ?: 1) == level + 1
-            }
-        return when (levelStyle?.name) {
-            "text:list-level-style-bullet" ->
-                levelStyle.attr("text:bullet-char")?.let { bulletLabel(it, level) }
-            "text:list-level-style-number" -> null
-            else -> Bullets[level % Bullets.size]
-        }
-    }
-
     private fun paragraph(
         node: XmlNode,
         frameStyle: String?,
@@ -445,13 +460,14 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
     ): SlideParagraph {
         val pStyle = node.attr("text:style-name")
         // Outline paragraphs take their size from the master's per-level outline style.
-        val levelStyle = if (outline) frameStyle?.let { outlineLevelStyle(it, level) } else null
+        val levelStyle =
+            if (outline) frameStyle?.let { styles.outlineLevelStyle(it, level) } else null
         val styleChain = listOfNotNull(pStyle, levelStyle, frameStyle)
         fun textProp(attr: String): String? = styleChain.firstNotNullOfOrNull {
-            prop(it, "style:text-properties", attr)
+            styles.prop(it, "style:text-properties", attr)
         }
         fun paraProp(attr: String): String? = styleChain.firstNotNullOfOrNull {
-            prop(it, "style:paragraph-properties", attr)
+            styles.prop(it, "style:paragraph-properties", attr)
         }
         val base = baseRun(::textProp)
         val runs = ArrayList<TextRun>()
@@ -470,48 +486,10 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
             level = level,
             spaceBeforePt = odfLengthPt(paraProp("fo:margin-top")) ?: 0f,
             emptySizePt = base.sizePt,
-            marginLeftPt = odfLengthPt(paraProp("fo:margin-left")) ?: (level * LevelIndentPt),
+            marginLeftPt = odfLengthPt(paraProp("fo:margin-left")) ?: (level * LEVEL_INDENT_PT),
             indentPt = odfLengthPt(paraProp("fo:text-indent")) ?: 0f,
         )
     }
-
-    /**
-     * "Default-outline1" for a frame styled "Default-outline1" at level 0, "...outline3" at level
-     * 2: the master's per-level outline styles.
-     */
-    private fun outlineLevelStyle(frameStyle: String, level: Int): String? {
-        var current: String? = frameStyle
-        var guard = 0
-        while (current != null && guard++ < 16) {
-            val match = Regex("^(.*-outline)\\d$").find(current)
-            if (match != null)
-                return "${match.groupValues[1]}${(level + 1).coerceIn(1, 9)}"
-                    .takeIf { it in styles }
-            current = styles[current]?.attr("style:parent-style-name")
-        }
-        return null
-    }
-
-    private fun baseRun(textProp: (String) -> String?) =
-        RunStyle(
-            bold =
-                textProp("fo:font-weight").let {
-                    it == "bold" || (it?.toIntOrNull() ?: 400) >= 600
-                },
-            italic = textProp("fo:font-style").let { it == "italic" || it == "oblique" },
-            underline = textProp("style:text-underline-style").let { it != null && it != "none" },
-            strike = textProp("style:text-line-through-style").let { it != null && it != "none" },
-            color = hexColor(textProp("fo:color")),
-            sizePt = odfLengthPt(textProp("fo:font-size")) ?: DefaultSizePt,
-            position =
-                textProp("style:text-position")?.let {
-                    when {
-                        it.startsWith("super") || it.startsWith("33%") -> TextPosition.Superscript
-                        it.startsWith("sub") || it.startsWith("-33%") -> TextPosition.Subscript
-                        else -> TextPosition.Normal
-                    }
-                } ?: TextPosition.Normal,
-        )
 
     private fun inline(
         node: XmlNode,
@@ -525,12 +503,12 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
                 XmlNode.TEXT ->
                     out.add(
                         TextRun(
-                            c.text.replace(Whitespace, " "),
+                            c.text.replace(WHITESPACE, " "),
                             style.copy(link = link, underline = style.underline || link != null),
                         )
                     )
                 "text:span" ->
-                    inline(c, spanStyle(c.attr("text:style-name"), style), link, number, out)
+                    inline(c, styles.spanStyle(c.attr("text:style-name"), style), link, number, out)
                 "text:a" ->
                     inline(
                         c,
@@ -547,34 +525,98 @@ private class OdpReader(private val content: XmlNode, private val stylesXml: Xml
             }
         }
     }
-
-    private fun spanStyle(name: String?, base: RunStyle): RunStyle {
-        if (name == null) return base
-        fun t(attr: String) = prop(name, "style:text-properties", attr)
-        return base.copy(
-            bold =
-                t("fo:font-weight")?.let { it == "bold" || (it.toIntOrNull() ?: 400) >= 600 }
-                    ?: base.bold,
-            italic = t("fo:font-style")?.let { it == "italic" || it == "oblique" } ?: base.italic,
-            underline = t("style:text-underline-style")?.let { it != "none" } ?: base.underline,
-            strike = t("style:text-line-through-style")?.let { it != "none" } ?: base.strike,
-            color = hexColor(t("fo:color")) ?: base.color,
-            highlight =
-                t("fo:background-color")?.let { if (it == "transparent") null else hexColor(it) }
-                    ?: base.highlight,
-            sizePt =
-                odfLengthPt(t("fo:font-size"))
-                    ?: t("fo:font-size")?.removeSuffix("%")?.toFloatOrNull()?.let { pct ->
-                        base.sizePt?.times(pct / 100f)
-                    }
-                    ?: base.sizePt,
-        )
-    }
-
-    private companion object {
-        const val DefaultSizePt = 18f
-        const val HairlinePt = 0.75f
-        const val LevelIndentPt = 24f
-        val Whitespace = Regex("[\\n\\r\\t]+")
-    }
 }
+
+private fun frameOf(node: XmlNode): SlideFrame? {
+    val w = odfLengthPt(node.attr("svg:width"))
+    val h = odfLengthPt(node.attr("svg:height"))
+    if (w == null || h == null) return null
+    val x = odfLengthPt(node.attr("svg:x")) ?: 0f
+    val y = odfLengthPt(node.attr("svg:y")) ?: 0f
+    return node.attr("draw:transform")?.let { rotatedFrame(it, x, y, w, h) }
+        ?: SlideFrame(x, y, w, h)
+}
+
+/**
+ * draw:transform="rotate (r) translate (x y)": the angle is in radians, counter-clockwise. Null
+ * when the transform isn't a rotation and translation.
+ */
+private fun rotatedFrame(transform: String, x: Float, y: Float, w: Float, h: Float): SlideFrame? {
+    val angle = ROTATE.find(transform)?.groupValues?.get(1)?.toFloatOrNull()
+    val tx = TRANSLATE.find(transform)
+    if (angle == null || tx == null) return null
+    val px = odfLengthPt(tx.groupValues[1]) ?: x
+    val py = odfLengthPt(tx.groupValues[2]) ?: y
+    // The translate places the rotated top-left corner; recover the unrotated frame
+    // by rotating that corner back around the shape's centre.
+    val rad = angle.toDouble()
+    val cx = px + (w / 2) * Math.cos(rad).toFloat() + (h / 2) * Math.sin(rad).toFloat()
+    val cy = py - (w / 2) * Math.sin(rad).toFloat() + (h / 2) * Math.cos(rad).toFloat()
+    return SlideFrame(cx - w / 2, cy - h / 2, w, h, (-Math.toDegrees(rad)).toFloat())
+}
+
+private fun picture(node: XmlNode, image: XmlNode, frame: SlideFrame): SlideShape? =
+    image
+        .attr("xlink:href")
+        ?.takeIf { !it.contains("://") }
+        ?.removePrefix("./")
+        ?.let { href ->
+            SlideShape.Picture(
+                frame,
+                href,
+                description =
+                    node.child("svg:desc")?.allText() ?: node.child("svg:title")?.allText(),
+            )
+        }
+
+private fun geometry(node: XmlNode): SlideGeometry =
+    when (node.name) {
+        "draw:ellipse" -> SlideGeometry.Ellipse
+        "draw:rect" ->
+            if (node.attr("draw:corner-radius") != null) SlideGeometry.RoundRectangle
+            else SlideGeometry.Rectangle
+        else ->
+            when (node.child("draw:enhanced-geometry")?.attr("draw:type")) {
+                "ellipse",
+                "circle" -> SlideGeometry.Ellipse
+                "round-rectangle",
+                "round-quadrat" -> SlideGeometry.RoundRectangle
+                "isosceles-triangle",
+                "right-triangle" -> SlideGeometry.Triangle
+                "right-arrow" -> SlideGeometry.RightArrow
+                "chevron",
+                "pentagon-right" -> SlideGeometry.Chevron
+                "diamond" -> SlideGeometry.Diamond
+                else -> SlideGeometry.Rectangle
+            }
+    }
+
+private fun baseRun(textProp: (String) -> String?) =
+    RunStyle(
+        bold = textProp("fo:font-weight")?.let(::isBold) ?: false,
+        italic = textProp("fo:font-style").let { it == "italic" || it == "oblique" },
+        underline = textProp("style:text-underline-style").let { it != null && it != "none" },
+        strike = textProp("style:text-line-through-style").let { it != null && it != "none" },
+        color = hexColor(textProp("fo:color")),
+        sizePt = odfLengthPt(textProp("fo:font-size")) ?: DEFAULT_SIZE_PT,
+        position = textProp("style:text-position")?.let(::textPosition) ?: TextPosition.Normal,
+    )
+
+private fun isBold(weight: String): Boolean =
+    weight == "bold" || (weight.toIntOrNull() ?: NORMAL_WEIGHT) >= BOLD_WEIGHT
+
+private fun textPosition(value: String): TextPosition =
+    when {
+        value.startsWith("super") || value.startsWith("33%") -> TextPosition.Superscript
+        value.startsWith("sub") || value.startsWith("-33%") -> TextPosition.Subscript
+        else -> TextPosition.Normal
+    }
+
+private fun highlightColor(value: String): Int? =
+    if (value == "transparent") null else hexColor(value)
+
+/** A font size as a length, or as a percentage of [base]. */
+private fun scaledSize(value: String?, base: Float?): Float? =
+    odfLengthPt(value)
+        ?: value?.removeSuffix("%")?.toFloatOrNull()?.let { pct -> base?.times(pct / PERCENT) }
+        ?: base

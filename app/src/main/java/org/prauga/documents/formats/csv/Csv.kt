@@ -9,45 +9,55 @@ package org.prauga.documents.formats.csv
  * quoted field spanning several lines doesn't get cut apart.
  */
 fun parseCsv(text: String): List<List<String>> {
-    val rows = mutableListOf<List<String>>()
-    var row = mutableListOf<String>()
-    val field = StringBuilder()
-    var inQuotes = false
+    val reader = CsvReader(text)
     var index = 0
+    while (index < text.length) index = reader.read(index)
+    return reader.finish()
+}
 
-    fun endField() {
+private class CsvReader(private val text: String) {
+    private val rows = mutableListOf<List<String>>()
+    private var row = mutableListOf<String>()
+    private val field = StringBuilder()
+    private var inQuotes = false
+
+    /** Reads the character at [index] and returns where the next one starts. */
+    fun read(index: Int): Int {
+        val char = text[index]
+        when {
+            inQuotes && char == '"' && text.getOrNull(index + 1) == '"' -> {
+                field.append('"')
+                return index + 2
+            }
+            inQuotes -> if (char == '"') inQuotes = false else field.append(char)
+            else -> readUnquoted(char)
+        }
+        return index + 1
+    }
+
+    fun finish(): List<List<String>> {
+        if (field.isNotEmpty() || row.isNotEmpty()) endRow()
+        return rows
+    }
+
+    private fun readUnquoted(char: Char) {
+        when (char) {
+            '"' -> inQuotes = true
+            ',' -> endField()
+            '\r' -> Unit
+            '\n' -> endRow()
+            else -> field.append(char)
+        }
+    }
+
+    private fun endField() {
         row.add(field.toString())
         field.clear()
     }
 
-    fun endRow() {
+    private fun endRow() {
         endField()
         rows.add(row)
         row = mutableListOf()
     }
-
-    while (index < text.length) {
-        val char = text[index]
-        if (inQuotes) {
-            when {
-                char == '"' && index + 1 < text.length && text[index + 1] == '"' -> {
-                    field.append('"')
-                    index++
-                }
-                char == '"' -> inQuotes = false
-                else -> field.append(char)
-            }
-        } else {
-            when (char) {
-                '"' -> inQuotes = true
-                ',' -> endField()
-                '\r' -> Unit
-                '\n' -> endRow()
-                else -> field.append(char)
-            }
-        }
-        index++
-    }
-    if (field.isNotEmpty() || row.isNotEmpty()) endRow()
-    return rows
 }

@@ -30,10 +30,8 @@ internal class XmlNode(val name: String, private val attributes: Map<String, Str
     /** The first descendant named [name], searching depth-first. */
     fun find(name: String): XmlNode? {
         for (c in children) {
-            if (c.name == name) return c
-            c.find(name)?.let {
-                return it
-            }
+            val found = if (c.name == name) c else c.find(name)
+            if (found != null) return found
         }
         return null
     }

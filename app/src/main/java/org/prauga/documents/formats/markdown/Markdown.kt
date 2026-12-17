@@ -7,13 +7,19 @@ private val HeadingRegex = Regex("^(#{1,6})\\s+(.*)$")
 private val OrderedListRegex = Regex("^\\s*\\d+[.)]\\s+(.*)$")
 private val UnorderedListRegex = Regex("^\\s*[-*+]\\s+(.*)$")
 
+private const val MIN_RULE_CHARS = 3
+
 /** `---`, `***` or `___`: three or more of the same rule character, spaces allowed between them. */
 private fun isRuleLine(line: String): Boolean {
     val chars = line.filterNot { it == ' ' }
-    if (chars.length < 3) return false
-    val marker = chars[0]
-    if (marker != '-' && marker != '*' && marker != '_') return false
-    return chars.all { it == marker }
+    return chars.length >= MIN_RULE_CHARS && chars[0] in "-*_" && chars.all { it == chars[0] }
+}
+
+/** Index of the fence closing the code block opened at [start], or [lines]' size if none does. */
+private fun codeBlockEnd(lines: List<String>, start: Int): Int {
+    var end = start + 1
+    while (end < lines.size && !lines[end].startsWith("```")) end++
+    return end
 }
 
 /**
@@ -41,14 +47,11 @@ fun parseMarkdown(text: String): List<MarkdownBlock> {
         when {
             line.startsWith("```") -> {
                 flushParagraph()
-                val code = StringBuilder()
-                index++
-                while (index < lines.size && !lines[index].startsWith("```")) {
-                    if (code.isNotEmpty()) code.append('\n')
-                    code.append(lines[index])
-                    index++
-                }
-                blocks.add(MarkdownBlock.CodeBlock(code.toString()))
+                val end = codeBlockEnd(lines, index)
+                blocks.add(
+                    MarkdownBlock.CodeBlock(lines.subList(index + 1, end).joinToString("\n"))
+                )
+                index = end
             }
 
             isRuleLine(line) -> {
