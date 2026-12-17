@@ -46,13 +46,11 @@ organize and work with the documents on your phone. Built on the
 
 ## Building
 
-PvotLib is a git submodule, built as an included build:
+PvotLib comes from its Maven repository. To build against a local PvotLib checkout instead,
+clone it into `PvotLib/`; the build then uses it in place of the published version.
 
 ```bash
-git clone --recurse-submodules https://github.com/PVOT-OSS/Pvot-Documents.git
-```
-
-```bash
+git clone https://github.com/PVOT-OSS/Pvot-Documents.git
 ./gradlew :app:assembleDebug
 ```
 

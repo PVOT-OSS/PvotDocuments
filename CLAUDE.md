@@ -1,14 +1,14 @@
 # Pvot Documents
 
 Pvot Documents (`org.prauga.documents`) is a private, offline document reader and organizer, in
-Jetpack Compose on the Pvot design system. It is a PVOT-OSS app; the design system lives in the
-`PvotLib/` git submodule, built as an included build (`settings.gradle.kts`) and resolved as
-`com.prauga.pvot:design-system` and `core-ui`. The goal is an open source answer to the OnePlus
-Documents app.
+Jetpack Compose on the Pvot design system. It is a PVOT-OSS app; the design system,
+`com.prauga.pvot:design-system` and `core-ui`, comes from PvotLib's Maven repository at the version in
+`gradle/libs.versions.toml`. A PvotLib checkout in `PvotLib/` (not tracked) is used instead when present.
+The goal is an open source answer to the OnePlus Documents app.
 
 ## Read first
 
-The UI rules are PvotLib's, not this file's. Before changing UI read, in `PvotLib/`:
+The UI rules are PvotLib's, not this file's. Before changing UI read, in a PvotLib checkout:
 - `CLAUDE.md`: component table, tokens, working agreements.
 - `docs/NEW_APP.md`: the playbook this app was started from, and `docs/GUIDE.md` for every token and
   motion spec.
@@ -117,9 +117,8 @@ reuse lint                                        # every file needs SPDX copyri
 ./gradlew :app:installDebug                       # needs ANDROID_SERIAL if several devices
 ```
 
-The `PvotLib` submodule is pinned to a commit on PvotLib `main` (currently `49513ee`); update it
-deliberately with `git -C PvotLib fetch && git -C PvotLib checkout <commit>`, never by tracking a
-branch. A bump is its own commit, and it builds against the app before it is committed.
+PvotLib is pinned to a released version (`pvot` in the catalog, currently 1.2.0). A bump is its own
+commit, and it builds and is looked at on the phone before it is committed.
 
 ## Release builds
 

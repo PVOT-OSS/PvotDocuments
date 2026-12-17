@@ -13,6 +13,7 @@ activityCompose = "1.12.2"
 composeBom = "2026.02.01"
 documentfile = "1.1.0"
 pdfiumAndroid = "2.0.3"
+pvot = "1.2.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,8 +33,8 @@ hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.r
 androidx-hilt-lifecycle-viewmodel-compose = { group = "androidx.hilt", name = "hilt-lifecycle-viewmodel-compose", version.ref = "hiltLifecycleViewmodelCompose" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
-pvot-design-system = { group = "com.prauga.pvot", name = "design-system" }
-pvot-core-ui = { group = "com.prauga.pvot", name = "core-ui" }
+pvot-design-system = { group = "com.prauga.pvot", name = "design-system", version.ref = "pvot" }
+pvot-core-ui = { group = "com.prauga.pvot", name = "core-ui", version.ref = "pvot" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
