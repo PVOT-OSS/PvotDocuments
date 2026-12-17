@@ -20,12 +20,14 @@ class PresentationParsersTest {
     private fun check(presentation: Presentation) = presentation.use {
         assertEquals(1, it.slides.size)
         assertTrue(it.width > 0f && it.height > it.width)
+        val bodies =
+            it.slides.single().shapes.filterIsInstance<SlideShape.Shape>().mapNotNull { shape ->
+                shape.text
+            }
+        // Both fixtures size their text boxes to the line, so the line must not wrap.
+        assertTrue(bodies.none { body -> body.wrap })
         val text =
-            it.slides
-                .single()
-                .shapes
-                .filterIsInstance<SlideShape.Shape>()
-                .mapNotNull { shape -> shape.text }
+            bodies
                 .flatMap { t -> t.paragraphs }
                 .joinToString(" ") { p -> p.runs.joinToString("") { run -> run.text } }
         assertTrue(text, "Quarterly report" in text)

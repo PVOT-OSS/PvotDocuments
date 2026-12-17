@@ -408,6 +408,9 @@ private class OdpReader(private val content: XmlNode, private val styles: OdpSty
             insetTop = pad("top") ?: 3.6f,
             insetRight = pad("right") ?: 7.2f,
             insetBottom = pad("bottom") ?: 3.6f,
+            wrap =
+                graphicProp("draw:auto-grow-width") != "true" &&
+                    graphicProp("fo:wrap-option") != "no-wrap",
         )
     }
 
