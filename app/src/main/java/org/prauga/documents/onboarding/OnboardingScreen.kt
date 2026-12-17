@@ -51,7 +51,7 @@ fun OnboardingScreen(
 private fun OnboardingContent(
     uiState: OnboardingUiState,
     onEvent: (OnboardingEvent) -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -85,7 +85,7 @@ private fun OnboardingContent(
             FolderOptionCard(
                 folder = PublicFolder.Documents,
                 added = PublicFolder.Documents in uiState.addedFolders,
-                onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Documents, it)) },
+                onPick = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Documents, it)) },
                 titleRes = R.string.onboarding_documents_title,
                 subtitleRes = R.string.onboarding_documents_subtitle,
                 iconRes = R.drawable.ic_file_text,
@@ -95,7 +95,7 @@ private fun OnboardingContent(
             FolderOptionCard(
                 folder = PublicFolder.Downloads,
                 added = PublicFolder.Downloads in uiState.addedFolders,
-                onPicked = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Downloads, it)) },
+                onPick = { onEvent(OnboardingEvent.AddFolder(PublicFolder.Downloads, it)) },
                 titleRes = R.string.onboarding_downloads_title,
                 subtitleRes = R.string.onboarding_downloads_subtitle,
                 iconRes = R.drawable.ic_download,
@@ -115,14 +115,14 @@ private fun OnboardingContent(
 private fun FolderOptionCard(
     folder: PublicFolder,
     added: Boolean,
-    onPicked: (Uri) -> Unit,
+    onPick: (Uri) -> Unit,
     titleRes: Int,
     subtitleRes: Int,
     iconRes: Int,
 ) {
     val pickFolder =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-            if (uri != null) onPicked(uri)
+            if (uri != null) onPick(uri)
         }
 
     PvotCard(modifier = Modifier.fillMaxWidth()) {

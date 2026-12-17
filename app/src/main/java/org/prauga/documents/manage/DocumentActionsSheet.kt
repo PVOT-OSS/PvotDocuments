@@ -5,6 +5,7 @@ package org.prauga.documents.manage
 
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.prauga.pvot.designsystem.components.PvotBottomSheet
@@ -20,8 +21,14 @@ fun DocumentActionsSheet(
     onRename: () -> Unit,
     onSelect: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    PvotBottomSheet(visible = true, onDismissRequest = onDismiss, title = document.name) {
+    PvotBottomSheet(
+        visible = true,
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        title = document.name,
+    ) {
         PvotSheetItem(
             title = stringResource(R.string.manage_share_document_action),
             icon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) },

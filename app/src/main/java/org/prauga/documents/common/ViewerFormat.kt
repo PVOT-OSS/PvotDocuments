@@ -53,36 +53,64 @@ private val CodeExtensions =
         "sql",
     )
 
+private val FormatByExtension =
+    mapOf(
+        "txt" to ViewerFormat.PlainText,
+        "json" to ViewerFormat.Json,
+        "csv" to ViewerFormat.Csv,
+        "md" to ViewerFormat.Markdown,
+        "markdown" to ViewerFormat.Markdown,
+        "html" to ViewerFormat.Html,
+        "htm" to ViewerFormat.Html,
+        "pdf" to ViewerFormat.Pdf,
+        "docx" to ViewerFormat.Docx,
+        "odt" to ViewerFormat.Odt,
+        "epub" to ViewerFormat.Epub,
+        "pptx" to ViewerFormat.Slides,
+        "odp" to ViewerFormat.Slides,
+        "xlsx" to ViewerFormat.Spreadsheet,
+        "xlsm" to ViewerFormat.Spreadsheet,
+        "ods" to ViewerFormat.Spreadsheet,
+    )
+
+private val FormatByMimeType =
+    mapOf(
+        "application/json" to ViewerFormat.Json,
+        "text/csv" to ViewerFormat.Csv,
+        "application/csv" to ViewerFormat.Csv,
+        "text/markdown" to ViewerFormat.Markdown,
+        "text/html" to ViewerFormat.Html,
+        "application/pdf" to ViewerFormat.Pdf,
+        "application/vnd.oasis.opendocument.text" to ViewerFormat.Odt,
+        "application/epub+zip" to ViewerFormat.Epub,
+        "application/vnd.oasis.opendocument.presentation" to ViewerFormat.Slides,
+        "application/vnd.oasis.opendocument.spreadsheet" to ViewerFormat.Spreadsheet,
+    )
+
+/** Checked in order: the first part the MIME type contains wins. */
+private val FormatByMimeTypePart =
+    listOf(
+        "wordprocessingml" to ViewerFormat.Docx,
+        "presentationml.presentation" to ViewerFormat.Slides,
+        "spreadsheetml" to ViewerFormat.Spreadsheet,
+    )
+
+private const val MACRO_ENABLED_SHEET_MIME_TYPE = "application/vnd.ms-excel.sheet.macroEnabled.12"
+
 /** Extension first, MIME type as a fallback, for the same reason as [documentKind]. */
 fun viewerFormat(name: String, mimeType: String): ViewerFormat {
     val extension = name.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-    return when {
-        extension == "txt" -> ViewerFormat.PlainText
-        extension == "json" -> ViewerFormat.Json
-        extension == "csv" -> ViewerFormat.Csv
-        extension == "md" || extension == "markdown" -> ViewerFormat.Markdown
-        extension == "html" || extension == "htm" -> ViewerFormat.Html
-        extension == "pdf" -> ViewerFormat.Pdf
-        extension == "docx" -> ViewerFormat.Docx
-        extension == "odt" -> ViewerFormat.Odt
-        extension == "epub" -> ViewerFormat.Epub
-        extension == "pptx" || extension == "odp" -> ViewerFormat.Slides
-        extension == "xlsx" || extension == "xlsm" || extension == "ods" -> ViewerFormat.Spreadsheet
-        extension in CodeExtensions -> ViewerFormat.Code
-        mimeType == "application/json" -> ViewerFormat.Json
-        mimeType == "text/csv" || mimeType == "application/csv" -> ViewerFormat.Csv
-        mimeType == "text/markdown" -> ViewerFormat.Markdown
-        mimeType == "text/html" -> ViewerFormat.Html
-        mimeType == "application/pdf" -> ViewerFormat.Pdf
-        mimeType.contains("wordprocessingml") -> ViewerFormat.Docx
-        mimeType == "application/vnd.oasis.opendocument.text" -> ViewerFormat.Odt
-        mimeType == "application/epub+zip" -> ViewerFormat.Epub
-        mimeType.contains("presentationml.presentation") ||
-            mimeType == "application/vnd.oasis.opendocument.presentation" -> ViewerFormat.Slides
-        mimeType.contains("spreadsheetml") ||
-            mimeType.equals("application/vnd.ms-excel.sheet.macroEnabled.12", ignoreCase = true) ||
-            mimeType == "application/vnd.oasis.opendocument.spreadsheet" -> ViewerFormat.Spreadsheet
-        mimeType.startsWith("text/") -> ViewerFormat.PlainText
-        else -> ViewerFormat.Binary
-    }
+    return FormatByExtension[extension]
+        ?: ViewerFormat.Code.takeIf { extension in CodeExtensions }
+        ?: mimeTypeFormat(mimeType)
 }
+
+private fun mimeTypeFormat(mimeType: String): ViewerFormat =
+    FormatByMimeType[mimeType]
+        ?: FormatByMimeTypePart.firstOrNull { (part, _) -> mimeType.contains(part) }?.second
+        ?: when {
+            mimeType.equals(MACRO_ENABLED_SHEET_MIME_TYPE, ignoreCase = true) ->
+                ViewerFormat.Spreadsheet
+            mimeType.startsWith("text/") -> ViewerFormat.PlainText
+            else -> ViewerFormat.Binary
+        }

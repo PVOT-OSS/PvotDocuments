@@ -35,6 +35,7 @@ import org.prauga.documents.common.DocumentEffects
 import org.prauga.documents.common.EmptyTab
 import org.prauga.documents.common.documentKind
 import org.prauga.documents.common.formatFileSize
+import org.prauga.documents.library.data.DocumentEntry
 
 /** [onMessage] says when a recent document can no longer be read. */
 @Composable
@@ -67,7 +68,7 @@ private fun RecentContent(
     onEvent: (RecentEvent) -> Unit,
     state: LazyListState,
     topPadding: Dp,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val selectedKind = recent.selectedKind
     val visibleDocuments = recent.visibleDocuments
@@ -78,29 +79,11 @@ private fun RecentContent(
     ) {
         if (recent.kinds.size > 1) {
             item {
-                LazyRow(
+                KindFilterRow(
+                    recent = recent,
+                    onEvent = onEvent,
                     modifier = Modifier.fillMaxWidth().pvotReveal(0),
-                    horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedKind == null,
-                            onClick = { onEvent(RecentEvent.Filter(null)) },
-                            label = { Text(stringResource(R.string.recent_filter_all)) },
-                        )
-                    }
-                    items(recent.kinds) { kind ->
-                        FilterChip(
-                            selected = selectedKind == kind,
-                            onClick = {
-                                onEvent(
-                                    RecentEvent.Filter(if (selectedKind == kind) null else kind)
-                                )
-                            },
-                            label = { Text(stringResource(kind.labelRes)) },
-                        )
-                    }
-                }
+                )
             }
         }
         if (visibleDocuments.isEmpty()) {
@@ -121,30 +104,10 @@ private fun RecentContent(
                 PvotListGroup(modifier = Modifier.fillMaxWidth().pvotReveal(1)) {
                     visibleDocuments.forEach { document ->
                         item {
-                            PvotListRow(
-                                title = document.name,
-                                supportingText = formatFileSize(document.sizeBytes),
-                                leading = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_file_text),
-                                        contentDescription = null,
-                                        tint =
-                                            documentKind(document.name, document.mimeType).color(),
-                                    )
-                                },
-                                trailing = {
-                                    PvotIconButton(
-                                        icon = painterResource(R.drawable.ic_share),
-                                        contentDescription =
-                                            stringResource(
-                                                R.string.manage_share_document,
-                                                document.name,
-                                            ),
-                                        onClick = { onEvent(RecentEvent.Share(document)) },
-                                        size = PvotIconButtonDefaults.SmallSize,
-                                    )
-                                },
-                                onClick = { onEvent(RecentEvent.Open(document)) },
+                            RecentDocumentRow(
+                                document = document,
+                                onOpen = { onEvent(RecentEvent.Open(document)) },
+                                onShare = { onEvent(RecentEvent.Share(document)) },
                             )
                         }
                     }
@@ -152,4 +115,60 @@ private fun RecentContent(
             }
         }
     }
+}
+
+@Composable
+private fun KindFilterRow(
+    recent: RecentUiState,
+    onEvent: (RecentEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedKind = recent.selectedKind
+    LazyRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
+    ) {
+        item {
+            FilterChip(
+                selected = selectedKind == null,
+                onClick = { onEvent(RecentEvent.Filter(null)) },
+                label = { Text(stringResource(R.string.recent_filter_all)) },
+            )
+        }
+        items(recent.kinds) { kind ->
+            FilterChip(
+                selected = selectedKind == kind,
+                onClick = { onEvent(RecentEvent.Filter(if (selectedKind == kind) null else kind)) },
+                label = { Text(stringResource(kind.labelRes)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentDocumentRow(
+    document: DocumentEntry,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+) {
+    PvotListRow(
+        title = document.name,
+        supportingText = formatFileSize(document.sizeBytes),
+        leading = {
+            Icon(
+                painterResource(R.drawable.ic_file_text),
+                contentDescription = null,
+                tint = documentKind(document.name, document.mimeType).color(),
+            )
+        },
+        trailing = {
+            PvotIconButton(
+                icon = painterResource(R.drawable.ic_share),
+                contentDescription = stringResource(R.string.manage_share_document, document.name),
+                onClick = onShare,
+                size = PvotIconButtonDefaults.SmallSize,
+            )
+        },
+        onClick = onOpen,
+    )
 }

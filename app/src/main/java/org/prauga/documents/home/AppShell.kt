@@ -34,7 +34,7 @@ import org.prauga.documents.recent.RecentScreen
 import org.prauga.documents.settings.SettingsScreen
 
 /** Pixels of scroll in one event before the nav bar reacts, so a jitter doesn't flip it. */
-private const val ScrollThreshold = 4f
+private const val SCROLL_THRESHOLD = 4f
 
 private val Tabs =
     listOf(
@@ -63,8 +63,8 @@ fun AppShell() {
     val scrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -ScrollThreshold) navCompact = true
-                else if (available.y > ScrollThreshold) navCompact = false
+                if (available.y < -SCROLL_THRESHOLD) navCompact = true
+                else if (available.y > SCROLL_THRESHOLD) navCompact = false
                 return Offset.Zero
             }
         }

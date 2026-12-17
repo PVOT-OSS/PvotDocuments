@@ -47,7 +47,7 @@ class MainActivity : PvotBaseActivity() {
                     incomingUri?.let { uri ->
                         IncomingDocumentHandler(
                             uri = uri,
-                            onHandled = { incomingUri = null },
+                            onFinish = { incomingUri = null },
                         )
                     }
                 }

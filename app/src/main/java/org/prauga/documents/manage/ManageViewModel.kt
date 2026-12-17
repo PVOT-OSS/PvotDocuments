@@ -63,7 +63,7 @@ constructor(
             ) { uris, _ ->
                 uris
             }
-            .map { uris -> uris?.let { list(it) } }
+            .map { uris -> uris?.let { documentsRepository.listFolders(it) } }
 
     private val view = combine(query, sort, selection, ::View)
 
@@ -93,6 +93,8 @@ constructor(
             }
             .stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
 
+    // One flat branch per event of a sealed type; splitting it would need a non-exhaustive `when`.
+    @Suppress("CyclomaticComplexMethod")
     fun onEvent(event: ManageEvent) {
         when (event) {
             ManageEvent.Refresh -> refreshes.update { it + 1 }
@@ -214,17 +216,15 @@ constructor(
 
     private suspend fun message(text: Int) = effectChannel.send(DocumentEffect.Message(text))
 
-    private suspend fun list(folderUris: Set<String>): Listing {
-        val folders = folderUris.mapNotNull { documentsRepository.folder(it.toUri()) }
-        val documents = folders.flatMap { folder ->
-            documentsRepository.documentsIn(folder.treeUri).map {
-                ManagedDocument(it, folder.treeUri)
-            }
-        }
-        return Listing(folders, documents)
-    }
-
-    private data class Listing(val folders: List<FolderEntry>, val documents: List<ManagedDocument>)
-
     private data class View(val query: String, val sort: DocumentSort, val selection: Set<Uri>)
+}
+
+private data class Listing(val folders: List<FolderEntry>, val documents: List<ManagedDocument>)
+
+private suspend fun DocumentsRepository.listFolders(folderUris: Set<String>): Listing {
+    val folders = folderUris.mapNotNull { folder(it.toUri()) }
+    val documents = folders.flatMap { folder ->
+        documentsIn(folder.treeUri).map { ManagedDocument(it, folder.treeUri) }
+    }
+    return Listing(folders, documents)
 }

@@ -18,10 +18,10 @@ enum class PublicFolder(val folderName: String) {
         get() = "primary:$folderName"
 
     val initialUri: Uri
-        get() = DocumentsContract.buildDocumentUri(ExternalStorageAuthority, documentId)
+        get() = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, documentId)
 }
 
-private const val ExternalStorageAuthority = "com.android.externalstorage.documents"
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
 /**
  * A tree URI granted through this folder's picker ends in its [PublicFolder.documentId],

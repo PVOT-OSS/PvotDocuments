@@ -11,8 +11,6 @@ import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.InputStream
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,6 +20,9 @@ import org.prauga.documents.common.coroutines.IoDispatcher
 import timber.log.Timber
 
 /** Every call is a live query against the SAF provider, not a cache, run off the main thread. */
+// One live wrapper over the SAF provider and the app's own copies; splitting it would spread one
+// data source over several injected classes.
+@Suppress("TooManyFunctions")
 @Singleton
 class DocumentsRepository
 @Inject
@@ -185,17 +186,6 @@ constructor(
             )
         }
 
-    private fun sha256(input: InputStream): ByteArray {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            digest.update(buffer, 0, read)
-        }
-        return digest.digest()
-    }
-
     /**
      * Copies [document] into `filesDir/trash/`, then deletes the original. Null if either step
      * fails; a copy whose original couldn't be deleted is removed rather than left as a duplicate.
@@ -208,11 +198,8 @@ constructor(
                     .onFailure { Timber.w("Could not delete a document: %s", it.javaClass.name) }
                     .getOrDefault(false) == true
             }
-        if (!originalDeleted) {
-            withContext(io) { deleteOwnCopy(copy.uri) }
-            return null
-        }
-        return copy
+        if (!originalDeleted) withContext(io) { deleteOwnCopy(copy.uri) }
+        return copy.takeIf { originalDeleted }
     }
 
     /** Writes [trashed] back into [folderTreeUri]; on any failure the trash copy is kept. */
@@ -333,21 +320,6 @@ constructor(
                 lastModified = target.lastModified(),
             )
         }
-
-    // The name comes from another app's provider; it must not be able to step out of the copy's
-    // own folder into the rest of the app's storage.
-    private fun safeFileName(displayName: String): String {
-        val name = displayName.substringAfterLast('/').substringAfterLast('\\')
-        return if (name.isBlank() || name == "." || name == "..") "document" else name
-    }
-
-    /** Also deletes the now-empty subfolder. */
-    private fun deleteOwnCopy(uri: Uri) {
-        val path = uri.path ?: return
-        val file = File(path)
-        file.delete()
-        file.parentFile?.delete()
-    }
 
     private companion object {
         const val OpenedDirName = "opened"

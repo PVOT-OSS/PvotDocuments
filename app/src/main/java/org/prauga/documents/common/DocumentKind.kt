@@ -69,22 +69,29 @@ fun documentKind(name: String, mimeType: String): DocumentKind =
         else -> mimeTypeKind(mimeType)
     }
 
+private val KindByMimeType =
+    mapOf(
+        "application/pdf" to DocumentKind.Pdf,
+        "application/msword" to DocumentKind.Word,
+        "application/vnd.oasis.opendocument.text" to DocumentKind.Word,
+        "application/vnd.oasis.opendocument.spreadsheet" to DocumentKind.Spreadsheet,
+        "text/csv" to DocumentKind.Spreadsheet,
+        "application/csv" to DocumentKind.Spreadsheet,
+        "application/vnd.ms-powerpoint" to DocumentKind.Presentation,
+        "application/vnd.oasis.opendocument.presentation" to DocumentKind.Presentation,
+        "text/html" to DocumentKind.Html,
+        "application/epub+zip" to DocumentKind.Book,
+    )
+
+/** Checked in order: the first part the MIME type contains wins. */
+private val KindByMimeTypePart =
+    listOf(
+        "wordprocessingml" to DocumentKind.Word,
+        "spreadsheetml" to DocumentKind.Spreadsheet,
+        "presentationml" to DocumentKind.Presentation,
+    )
+
 private fun mimeTypeKind(mimeType: String): DocumentKind =
-    when {
-        mimeType == "application/pdf" -> DocumentKind.Pdf
-        mimeType.contains("wordprocessingml") ||
-            mimeType == "application/msword" ||
-            mimeType == "application/vnd.oasis.opendocument.text" -> DocumentKind.Word
-        mimeType.contains("spreadsheetml") ||
-            mimeType == "application/vnd.oasis.opendocument.spreadsheet" ||
-            mimeType == "text/csv" ||
-            mimeType == "application/csv" -> DocumentKind.Spreadsheet
-        mimeType.contains("presentationml") ||
-            mimeType == "application/vnd.ms-powerpoint" ||
-            mimeType == "application/vnd.oasis.opendocument.presentation" ->
-            DocumentKind.Presentation
-        mimeType == "text/html" -> DocumentKind.Html
-        mimeType == "application/epub+zip" -> DocumentKind.Book
-        mimeType.startsWith("text/") -> DocumentKind.PlainText
-        else -> DocumentKind.Other
-    }
+    KindByMimeType[mimeType]
+        ?: KindByMimeTypePart.firstOrNull { (part, _) -> mimeType.contains(part) }?.second
+        ?: if (mimeType.startsWith("text/")) DocumentKind.PlainText else DocumentKind.Other

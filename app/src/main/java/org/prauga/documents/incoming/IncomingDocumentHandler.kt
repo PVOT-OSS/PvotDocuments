@@ -22,18 +22,18 @@ import org.prauga.documents.viewer.DocumentViewerActivity
 @Composable
 fun IncomingDocumentHandler(
     uri: Uri,
-    onHandled: () -> Unit,
+    onFinish: () -> Unit,
     viewModel: IncomingDocumentViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val fallbackName = stringResource(R.string.incoming_default_name)
-    val handled by rememberUpdatedState(onHandled)
+    val finish by rememberUpdatedState(onFinish)
     LaunchedEffect(uri) { viewModel.onEvent(IncomingEvent.Handle(uri, fallbackName)) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is IncomingEffect.OpenViewer -> DocumentViewerActivity.start(context, effect.target)
-                IncomingEffect.Handled -> handled()
+                IncomingEffect.Handled -> finish()
             }
         }
     }

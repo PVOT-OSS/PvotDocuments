@@ -48,13 +48,25 @@ fun SettingsScreen(
     SettingsContent(settings, viewModel::onEvent, state, topPadding, modifier)
 }
 
+private const val APPEARANCE_HEADER_REVEAL_INDEX = 0
+private const val APPEARANCE_GROUP_REVEAL_INDEX = 1
+private const val GLASS_CARD_REVEAL_INDEX = 2
+private const val OPEN_WITH_HEADER_REVEAL_INDEX = 3
+private const val OPEN_WITH_GROUP_REVEAL_INDEX = 4
+private const val ABOUT_HEADER_REVEAL_INDEX = 5
+private const val ABOUT_GROUP_REVEAL_INDEX = 6
+
+private const val FROSTED_INTENSITY_TOLERANCE = 0.02f
+private const val LIGHT_GLASS_MAX_INTENSITY = 0.34f
+private const val MEDIUM_GLASS_MAX_INTENSITY = 0.67f
+
 @Composable
 private fun SettingsContent(
     settings: AppSettings,
     onEvent: (SettingsEvent) -> Unit,
     state: LazyListState,
     topPadding: Dp,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     PvotScreen(
         modifier = modifier,
@@ -64,72 +76,103 @@ private fun SettingsContent(
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_appearance),
-                modifier = Modifier.fillMaxWidth().pvotReveal(0),
+                modifier = Modifier.fillMaxWidth().pvotReveal(APPEARANCE_HEADER_REVEAL_INDEX),
             )
         }
         item {
-            PvotListGroup(modifier = Modifier.fillMaxWidth().pvotReveal(1)) {
-                item {
-                    PvotSwitchRow(
-                        title = stringResource(R.string.settings_grid_title),
-                        summary = stringResource(R.string.settings_grid_summary),
-                        checked = settings.gridView,
-                        onCheckedChange = { onEvent(SettingsEvent.GridView(it)) },
-                    )
-                }
-                item {
-                    PvotSwitchRow(
-                        title = stringResource(R.string.settings_dynamic_color_title),
-                        summary = stringResource(R.string.settings_dynamic_color_summary),
-                        checked = settings.dynamicColor,
-                        onCheckedChange = { onEvent(SettingsEvent.DynamicColor(it)) },
-                    )
-                }
-            }
+            AppearanceGroup(
+                settings = settings,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxWidth().pvotReveal(APPEARANCE_GROUP_REVEAL_INDEX),
+            )
         }
         item {
             GlassIntensityCard(
                 intensity = settings.glassIntensity,
                 onIntensityChange = { onEvent(SettingsEvent.GlassIntensity(it)) },
-                modifier = Modifier.fillMaxWidth().pvotReveal(2),
+                modifier = Modifier.fillMaxWidth().pvotReveal(GLASS_CARD_REVEAL_INDEX),
             )
         }
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_open_with),
-                modifier = Modifier.fillMaxWidth().pvotReveal(3),
+                modifier = Modifier.fillMaxWidth().pvotReveal(OPEN_WITH_HEADER_REVEAL_INDEX),
             )
         }
         item {
-            PvotListGroup(modifier = Modifier.fillMaxWidth().pvotReveal(4)) {
-                item {
-                    PvotSwitchRow(
-                        title = stringResource(R.string.settings_autosave_title),
-                        summary = stringResource(R.string.settings_autosave_summary),
-                        // Null until first chosen; shown as on until the switch pins it.
-                        checked = settings.autosaveOpenedDocuments ?: true,
-                        onCheckedChange = { onEvent(SettingsEvent.AutosaveOpenedDocuments(it)) },
-                    )
-                }
-            }
+            OpenWithGroup(
+                settings = settings,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxWidth().pvotReveal(OPEN_WITH_GROUP_REVEAL_INDEX),
+            )
         }
         item {
             PvotSectionHeader(
                 title = stringResource(R.string.settings_section_about),
-                modifier = Modifier.fillMaxWidth().pvotReveal(5),
+                modifier = Modifier.fillMaxWidth().pvotReveal(ABOUT_HEADER_REVEAL_INDEX),
             )
         }
         item {
-            PvotListGroup(modifier = Modifier.fillMaxWidth().pvotReveal(6)) {
-                item {
-                    PvotPreferenceRow(
-                        title = stringResource(R.string.settings_version_title),
-                        value = BuildConfig.VERSION_NAME,
-                        showChevron = false,
-                        onClick = {},
-                    )
-                }
-            }
+            AboutGroup(modifier = Modifier.fillMaxWidth().pvotReveal(ABOUT_GROUP_REVEAL_INDEX))
+        }
+    }
+}
+
+@Composable
+private fun AppearanceGroup(
+    settings: AppSettings,
+    onEvent: (SettingsEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PvotListGroup(modifier = modifier) {
+        item {
+            PvotSwitchRow(
+                title = stringResource(R.string.settings_grid_title),
+                summary = stringResource(R.string.settings_grid_summary),
+                checked = settings.gridView,
+                onCheckedChange = { onEvent(SettingsEvent.GridView(it)) },
+            )
+        }
+        item {
+            PvotSwitchRow(
+                title = stringResource(R.string.settings_dynamic_color_title),
+                summary = stringResource(R.string.settings_dynamic_color_summary),
+                checked = settings.dynamicColor,
+                onCheckedChange = { onEvent(SettingsEvent.DynamicColor(it)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenWithGroup(
+    settings: AppSettings,
+    onEvent: (SettingsEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PvotListGroup(modifier = modifier) {
+        item {
+            PvotSwitchRow(
+                title = stringResource(R.string.settings_autosave_title),
+                summary = stringResource(R.string.settings_autosave_summary),
+                // Null until first chosen; shown as on until the switch pins it.
+                checked = settings.autosaveOpenedDocuments ?: true,
+                onCheckedChange = { onEvent(SettingsEvent.AutosaveOpenedDocuments(it)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutGroup(modifier: Modifier = Modifier) {
+    PvotListGroup(modifier = modifier) {
+        item {
+            PvotPreferenceRow(
+                title = stringResource(R.string.settings_version_title),
+                value = BuildConfig.VERSION_NAME,
+                showChevron = false,
+                onClick = {},
+            )
         }
     }
 }
@@ -197,9 +240,10 @@ private fun glassSubtitleRes(): Int =
 private fun glassLabelRes(intensity: Float): Int =
     when {
         intensity <= PvotGlassDefaults.SolidIntensity -> R.string.settings_glass_solid
-        intensity <= PvotGlassDefaults.FrostedIntensity + 0.02f -> R.string.settings_glass_frosted
-        intensity <= 0.34f -> R.string.settings_glass_light
-        intensity <= 0.67f -> R.string.settings_glass_medium
+        intensity <= PvotGlassDefaults.FrostedIntensity + FROSTED_INTENSITY_TOLERANCE ->
+            R.string.settings_glass_frosted
+        intensity <= LIGHT_GLASS_MAX_INTENSITY -> R.string.settings_glass_light
+        intensity <= MEDIUM_GLASS_MAX_INTENSITY -> R.string.settings_glass_medium
         intensity < 1f -> R.string.settings_glass_rich
         else -> R.string.settings_glass_full
     }

@@ -26,17 +26,20 @@ import org.prauga.documents.common.formatFileSize
 import org.prauga.documents.library.data.TrashedDocument
 
 /** Restoring only works while the original folder is still added; deleting here is for good. */
+// Strong skipping compares the list by instance, and it comes straight from a StateFlow.
+@Suppress("UnstableCollections")
 @Composable
 fun RecentlyDeletedSheet(
     documents: List<TrashedDocument>,
     onDismiss: () -> Unit,
     onRestore: (TrashedDocument) -> Unit,
     onDeleteForever: (TrashedDocument) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-
     PvotBottomSheet(
         visible = true,
         onDismissRequest = onDismiss,
+        modifier = modifier,
         title = stringResource(R.string.manage_recently_deleted_title),
     ) {
         if (documents.isEmpty()) {
