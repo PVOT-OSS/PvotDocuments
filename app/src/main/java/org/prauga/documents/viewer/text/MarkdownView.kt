@@ -25,6 +25,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -101,37 +102,9 @@ private fun MarkdownBlockView(block: MarkdownBlock, linkColor: Color) {
                     ),
             )
 
-        is MarkdownBlock.CodeBlock ->
-            Box(
-                modifier =
-                    Modifier.padding(vertical = PvotSpacing.S)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, PvotShapes.Small)
-                        .horizontalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = block.text,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(PvotSpacing.M),
-                )
-            }
+        is MarkdownBlock.CodeBlock -> CodeBlockView(block.text)
 
-        is MarkdownBlock.Quote ->
-            Row(modifier = Modifier.padding(vertical = PvotSpacing.XS)) {
-                Box(
-                    modifier =
-                        Modifier.width(dimensionResource(R.dimen.markdown_quote_bar_width))
-                            .background(MaterialTheme.colorScheme.primary)
-                )
-                Text(
-                    text = inlineMarkdown(block.text, linkColor, codeFontSize),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = PvotSpacing.S),
-                )
-            }
+        is MarkdownBlock.Quote -> QuoteView(inlineMarkdown(block.text, linkColor, codeFontSize))
 
         MarkdownBlock.Rule ->
             HorizontalDivider(modifier = Modifier.padding(vertical = PvotSpacing.S))
@@ -139,15 +112,54 @@ private fun MarkdownBlockView(block: MarkdownBlock, linkColor: Color) {
 }
 
 @Composable
-private fun headingStyle(level: Int) =
-    when (level) {
-        1 -> MaterialTheme.typography.headlineMedium
-        2 -> MaterialTheme.typography.headlineSmall
-        3 -> MaterialTheme.typography.titleLarge
-        4 -> MaterialTheme.typography.titleMedium
-        5 -> MaterialTheme.typography.titleSmall
-        else -> MaterialTheme.typography.labelLarge
+private fun CodeBlockView(text: String) {
+    Box(
+        modifier =
+            Modifier.padding(vertical = PvotSpacing.S)
+                .background(MaterialTheme.colorScheme.surfaceVariant, PvotShapes.Small)
+                .horizontalScroll(rememberScrollState())
+    ) {
+        Text(
+            text = text,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(PvotSpacing.M),
+        )
     }
+}
+
+@Composable
+private fun QuoteView(text: AnnotatedString) {
+    Row(modifier = Modifier.padding(vertical = PvotSpacing.XS)) {
+        Box(
+            modifier =
+                Modifier.width(dimensionResource(R.dimen.markdown_quote_bar_width))
+                    .background(MaterialTheme.colorScheme.primary)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = PvotSpacing.S),
+        )
+    }
+}
+
+/** Headings 1 to 5 have their own styles; deeper ones share the smallest. */
+@Composable
+private fun headingStyle(level: Int): TextStyle {
+    val typography = MaterialTheme.typography
+    return listOf(
+            typography.headlineMedium,
+            typography.headlineSmall,
+            typography.titleLarge,
+            typography.titleMedium,
+            typography.titleSmall,
+        )
+        .getOrElse(level - 1) { typography.labelLarge }
+}
 
 private val InlineRegex =
     Regex("\\*\\*(.+?)\\*\\*|__(.+?)__|`(.+?)`|\\[(.+?)]\\((.+?)\\)|\\*(.+?)\\*|_(.+?)_")

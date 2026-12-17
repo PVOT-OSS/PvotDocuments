@@ -27,10 +27,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -41,14 +39,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -56,25 +49,10 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.em
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -83,13 +61,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.prauga.documents.R
-import org.prauga.documents.formats.richtext.ParagraphAlign
-import org.prauga.documents.formats.richtext.TextPosition
 import org.prauga.documents.formats.slides.Presentation
 import org.prauga.documents.formats.slides.Slide
 import org.prauga.documents.formats.slides.SlideFill
 import org.prauga.documents.formats.slides.SlideFrame
-import org.prauga.documents.formats.slides.SlideGeometry
 import org.prauga.documents.formats.slides.SlideParagraph
 import org.prauga.documents.formats.slides.SlideShape
 import org.prauga.documents.formats.slides.SlideText
@@ -98,11 +73,7 @@ import org.prauga.documents.viewer.DocumentColors
 import org.prauga.documents.viewer.pdf.OpenLinkDialog
 import org.prauga.documents.viewer.pdf.PdfNavigationState
 import org.prauga.documents.viewer.pdf.PdfZoomState
-import org.prauga.documents.viewer.pdf.isOpenableLink
 import org.prauga.documents.viewer.pdf.pinchZoom
-
-/** Opens a link from a slide, after asking. */
-private val LocalSlideLink = compositionLocalOf<(String) -> Unit> { {} }
 
 /** Slides are drawn as authored, like PDF pages, rather than recolored for the theme. */
 @Composable
@@ -142,41 +113,46 @@ fun SlidesView(
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .collectLatest {
                 navigation.indicatorVisible = true
-                delay(IndicatorHideMillis)
+                delay(INDICATOR_HIDE_MILLIS)
                 navigation.indicatorVisible = false
             }
     }
 
-    CompositionLocalProvider(LocalSlideLink provides { link -> pendingLink = link }) {
-        LazyColumn(
-            state = listState,
-            modifier =
-                modifier.pinchZoom(zoom, listState, scope).graphicsLayer {
-                    scaleX = zoom.scale
-                    scaleY = zoom.scale
-                    translationX = zoom.offsetX
-                    translationY = zoom.offsetY
-                },
-            contentPadding =
-                PaddingValues(
-                    top = topPadding + PvotSpacing.M,
-                    start = PvotSpacing.M,
-                    end = PvotSpacing.M,
-                    bottom = PvotSpacing.L,
-                ),
-            verticalArrangement = Arrangement.spacedBy(PvotSpacing.M),
-        ) {
-            items(count = presentation.slides.size, key = { it }) { index ->
-                SlideCard(presentation, presentation.slides[index], index)
-            }
+    // Opens a link from a slide, after asking.
+    val openLink: (String) -> Unit = { link -> pendingLink = link }
+    LazyColumn(
+        state = listState,
+        modifier =
+            modifier.pinchZoom(zoom, listState, scope).graphicsLayer {
+                scaleX = zoom.scale
+                scaleY = zoom.scale
+                translationX = zoom.offsetX
+                translationY = zoom.offsetY
+            },
+        contentPadding =
+            PaddingValues(
+                top = topPadding + PvotSpacing.M,
+                start = PvotSpacing.M,
+                end = PvotSpacing.M,
+                bottom = PvotSpacing.L,
+            ),
+        verticalArrangement = Arrangement.spacedBy(PvotSpacing.M),
+    ) {
+        items(count = presentation.slides.size, key = { it }) { index ->
+            SlideCard(presentation, presentation.slides[index], index, openLink)
         }
     }
 }
 
-private const val IndicatorHideMillis = 1500L
+private const val INDICATOR_HIDE_MILLIS = 1500L
 
 @Composable
-private fun SlideCard(presentation: Presentation, slide: Slide, index: Int) {
+private fun SlideCard(
+    presentation: Presentation,
+    slide: Slide,
+    index: Int,
+    openLink: (String) -> Unit,
+) {
     val description =
         stringResource(R.string.viewer_slide_description, index + 1, presentation.slides.size)
     BoxWithConstraints(
@@ -200,10 +176,10 @@ private fun SlideCard(presentation: Presentation, slide: Slide, index: Int) {
             drawRect(if (background is SlideFill.Solid) Color(background.color) else paper)
         }
         if (background is SlideFill.Picture) {
-            PictureFill(presentation, background.path, Modifier.fillMaxSize(), widthPx.roundToInt())
+            PictureFill(presentation, background.path, widthPx.roundToInt(), Modifier.fillMaxSize())
         }
         for (shape in slide.shapes) {
-            ShapeView(presentation, shape, scale)
+            ShapeView(presentation, shape, scale, openLink)
         }
     }
 }
@@ -221,7 +197,12 @@ private fun Modifier.place(frame: SlideFrame, scale: Float): Modifier {
 }
 
 @Composable
-private fun ShapeView(presentation: Presentation, shape: SlideShape, scale: Float) {
+private fun ShapeView(
+    presentation: Presentation,
+    shape: SlideShape,
+    scale: Float,
+    openLink: (String) -> Unit,
+) {
     when (shape) {
         is SlideShape.Shape ->
             Box(Modifier.place(shape.frame, scale)) {
@@ -237,11 +218,11 @@ private fun ShapeView(presentation: Presentation, shape: SlideShape, scale: Floa
                     PictureFill(
                         presentation,
                         it.path,
-                        Modifier.fillMaxSize(),
                         (shape.frame.width * scale).roundToInt(),
+                        Modifier.fillMaxSize(),
                     )
                 }
-                shape.text?.let { TextBody(it, scale, Modifier.fillMaxSize()) }
+                shape.text?.let { TextBody(it, scale, openLink, Modifier.fillMaxSize()) }
             }
         is SlideShape.Picture ->
             Box(Modifier.place(shape.frame, scale)) {
@@ -249,90 +230,18 @@ private fun ShapeView(presentation: Presentation, shape: SlideShape, scale: Floa
             }
         is SlideShape.Table ->
             Box(Modifier.place(shape.frame, scale)) {
-                TableView(shape, scale)
+                TableView(shape, scale, openLink)
             }
     }
 }
 
-private fun DrawScope.drawGeometry(shape: SlideShape.Shape, scale: Float) {
-    val w = size.width
-    val h = size.height
-    val fill = (shape.fill as? SlideFill.Solid)?.let { Color(it.color) }
-    val line = shape.line
-    val stroke = line?.let { Stroke(width = (it.widthPt * scale).coerceAtLeast(1f)) }
-    val lineColor = line?.let { Color(it.color) }
-    fun path(build: Path.() -> Unit) = Path().apply(build)
-    when (shape.geometry) {
-        SlideGeometry.Rectangle -> {
-            fill?.let { drawRect(it) }
-            if (stroke != null && lineColor != null) drawRect(lineColor, style = stroke)
-        }
-        SlideGeometry.RoundRectangle -> {
-            val r = CornerRadius(minOf(w, h) * RoundCornerFraction)
-            fill?.let { drawRoundRect(it, cornerRadius = r) }
-            if (stroke != null && lineColor != null)
-                drawRoundRect(lineColor, cornerRadius = r, style = stroke)
-        }
-        SlideGeometry.Ellipse -> {
-            fill?.let { drawOval(it) }
-            if (stroke != null && lineColor != null) drawOval(lineColor, style = stroke)
-        }
-        SlideGeometry.Line -> {
-            if (lineColor != null)
-                drawLine(lineColor, Offset.Zero, Offset(w, h), strokeWidth = stroke?.width ?: 1f)
-        }
-        else -> {
-            val p =
-                when (shape.geometry) {
-                    SlideGeometry.Triangle ->
-                        path {
-                            moveTo(w / 2, 0f)
-                            lineTo(w, h)
-                            lineTo(0f, h)
-                            close()
-                        }
-                    SlideGeometry.Diamond ->
-                        path {
-                            moveTo(w / 2, 0f)
-                            lineTo(w, h / 2)
-                            lineTo(w / 2, h)
-                            lineTo(0f, h / 2)
-                            close()
-                        }
-                    SlideGeometry.RightArrow ->
-                        path {
-                            val head = minOf(w * 0.4f, h)
-                            moveTo(0f, h * 0.25f)
-                            lineTo(w - head, h * 0.25f)
-                            lineTo(w - head, 0f)
-                            lineTo(w, h / 2)
-                            lineTo(w - head, h)
-                            lineTo(w - head, h * 0.75f)
-                            lineTo(0f, h * 0.75f)
-                            close()
-                        }
-                    else ->
-                        path {
-                            val tip = minOf(w * 0.3f, h / 2)
-                            moveTo(0f, 0f)
-                            lineTo(w - tip, 0f)
-                            lineTo(w, h / 2)
-                            lineTo(w - tip, h)
-                            lineTo(0f, h)
-                            lineTo(tip, h / 2)
-                            close()
-                        }
-                }
-            fill?.let { drawPath(p, it) }
-            if (stroke != null && lineColor != null) drawPath(p, lineColor, style = stroke)
-        }
-    }
-}
-
-private const val RoundCornerFraction = 0.1667f
-
 @Composable
-private fun TextBody(text: SlideText, scale: Float, modifier: Modifier) {
+private fun TextBody(
+    text: SlideText,
+    scale: Float,
+    openLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val density = LocalDensity.current
     fun pt(value: Float): Dp = with(density) { (value * scale).toDp() }
     Box(
@@ -350,12 +259,9 @@ private fun TextBody(text: SlideText, scale: Float, modifier: Modifier) {
             },
     ) {
         Column(Modifier.fillMaxWidth()) {
-            for (paragraph in text.paragraphs) SlideParagraphView(
-                paragraph,
-                scale * text.fontScale,
-                scale,
-                text.wrap,
-            )
+            for (paragraph in text.paragraphs) {
+                SlideParagraphView(paragraph, scale * text.fontScale, scale, text.wrap, openLink)
+            }
         }
     }
 }
@@ -366,39 +272,25 @@ private fun SlideParagraphView(
     textScale: Float,
     layoutScale: Float,
     wrap: Boolean,
+    openLink: (String) -> Unit,
 ) {
     val ink = DocumentColors.ink
     val density = LocalDensity.current
-    val openLink = LocalSlideLink.current
     fun pt(value: Float): Dp = with(density) { (value * layoutScale).toDp() }
     val sizePx =
-        (paragraph.runs.firstOrNull()?.style?.sizePt ?: paragraph.emptySizePt ?: DefaultSizePt) *
+        (paragraph.runs.firstOrNull()?.style?.sizePt ?: paragraph.emptySizePt ?: DEFAULT_SIZE_PT) *
             textScale
-    val baseStyle =
-        TextStyle(
-            fontSize = with(density) { sizePx.toSp() },
-            lineHeight = (LineHeightFactor * paragraph.lineSpacing).em,
-            lineHeightStyle =
-                LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-            color = ink,
-            textAlign =
-                when (paragraph.align) {
-                    ParagraphAlign.Start -> TextAlign.Start
-                    ParagraphAlign.Center -> TextAlign.Center
-                    ParagraphAlign.End -> TextAlign.End
-                    ParagraphAlign.Justify -> TextAlign.Justify
-                },
-        )
     val top = pt(paragraph.spaceBeforePt)
     if (paragraph.runs.isEmpty()) {
         Box(
             Modifier.padding(top = top)
                 .height(
-                    with(density) { (sizePx * LineHeightFactor * paragraph.lineSpacing).toDp() }
+                    with(density) { (sizePx * LINE_HEIGHT_FACTOR * paragraph.lineSpacing).toDp() }
                 )
         )
         return
     }
+    val baseStyle = paragraphStyle(paragraph, with(density) { sizePx.toSp() }, ink)
     val text =
         remember(paragraph, textScale) { slideText(paragraph, textScale, density, ink, openLink) }
     val bullet = paragraph.bullet
@@ -416,7 +308,7 @@ private fun SlideParagraphView(
                     ),
                 modifier =
                     if (hang > 0f) Modifier.width(pt(hang))
-                    else Modifier.padding(end = pt(BulletGapPt)),
+                    else Modifier.padding(end = pt(BULLET_GAP_PT)),
                 softWrap = false,
             )
         } else if (hang > 0f && paragraph.indentPt < 0f) {
@@ -426,57 +318,10 @@ private fun SlideParagraphView(
     }
 }
 
-private const val DefaultSizePt = 18f
-private const val LineHeightFactor = 1.2f
-private const val BulletGapPt = 6f
-
-private fun slideText(
-    paragraph: SlideParagraph,
-    textScale: Float,
-    density: androidx.compose.ui.unit.Density,
-    ink: Color,
-    openLink: (String) -> Unit,
-): AnnotatedString = buildAnnotatedString {
-    for (run in paragraph.runs) {
-        val s = run.style
-        val span =
-            SpanStyle(
-                fontSize = with(density) { ((s.sizePt ?: DefaultSizePt) * textScale).toSp() },
-                fontWeight = if (s.bold) FontWeight.Bold else FontWeight.Normal,
-                fontStyle = if (s.italic) FontStyle.Italic else FontStyle.Normal,
-                textDecoration =
-                    when {
-                        s.underline && s.strike ->
-                            TextDecoration.combine(
-                                listOf(TextDecoration.Underline, TextDecoration.LineThrough)
-                            )
-                        s.underline -> TextDecoration.Underline
-                        s.strike -> TextDecoration.LineThrough
-                        else -> null
-                    },
-                color = s.color?.let { Color(it) } ?: ink,
-                background = s.highlight?.let { Color(it) } ?: Color.Unspecified,
-                baselineShift =
-                    when (s.position) {
-                        TextPosition.Superscript -> BaselineShift.Superscript
-                        TextPosition.Subscript -> BaselineShift.Subscript
-                        TextPosition.Normal -> null
-                    },
-                fontFamily = if (s.monospace) FontFamily.Monospace else null,
-            )
-        val link = s.link?.takeIf(::isOpenableLink)
-        if (link != null) {
-            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) {
-                append(run.text)
-            }
-        } else {
-            withStyle(span) { append(run.text) }
-        }
-    }
-}
+private const val BULLET_GAP_PT = 6f
 
 @Composable
-private fun TableView(table: SlideShape.Table, scale: Float) {
+private fun TableView(table: SlideShape.Table, scale: Float, openLink: (String) -> Unit) {
     val density = LocalDensity.current
     fun pt(value: Float): Dp = with(density) { (value * scale).toDp() }
     Column(Modifier.border(dimensionResource(R.dimen.document_rule), DocumentColors.grid)) {
@@ -494,7 +339,8 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
                             .sumOf { (table.columnWidths.getOrElse(it) { 0f }).toDouble() }
                             .toFloat()
                     c += cell.colSpan
-                    if (cell.covered && cell.colSpan == 1 && r > 0 && width > 0f) {
+                    val coveredFromAbove = cell.covered && cell.colSpan == 1 && r > 0
+                    if (coveredFromAbove && width > 0f) {
                         // Covered by a cell above: leave its area, without a top border.
                         Box(Modifier.width(pt(width)).fillMaxHeight())
                         continue
@@ -511,7 +357,9 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
                                 DocumentColors.grid,
                             )
                     ) {
-                        if (!cell.covered) TextBody(cell.text, scale, Modifier.fillMaxSize())
+                        if (!cell.covered) {
+                            TextBody(cell.text, scale, openLink, Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
@@ -523,8 +371,8 @@ private fun TableView(table: SlideShape.Table, scale: Float) {
 private fun PictureFill(
     presentation: Presentation,
     path: String,
-    modifier: Modifier,
     widthPx: Int,
+    modifier: Modifier = Modifier,
 ) {
     val bitmap by
         produceState<ImageBitmap?>(null, path, widthPx) {

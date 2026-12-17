@@ -32,7 +32,7 @@ internal fun BytesView(
     topPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val rows = ((source.size + BytesPerRow - 1) / BytesPerRow).toInt()
+    val rows = ((source.size + BYTES_PER_ROW - 1) / BYTES_PER_ROW).toInt()
     LazyColumn(
         modifier = modifier,
         contentPadding =
@@ -62,9 +62,9 @@ internal fun BytesView(
 
 @Composable
 private fun BytesRow(source: ByteSource, row: Int) {
-    val offset = row.toLong() * BytesPerRow
+    val offset = row.toLong() * BYTES_PER_ROW
     val bytes by
-        produceState<ByteArray?>(null, source, row) { value = source.read(offset, BytesPerRow) }
+        produceState<ByteArray?>(null, source, row) { value = source.read(offset, BYTES_PER_ROW) }
     Text(
         text = bytes?.let { formatRow(offset, it) } ?: "%08X".format(offset),
         style = MaterialTheme.typography.bodySmall,
@@ -74,7 +74,7 @@ private fun BytesRow(source: ByteSource, row: Int) {
 }
 
 private fun formatRow(offset: Long, bytes: ByteArray): String {
-    val hex = bytes.joinToString(" ") { "%02X".format(it) }.padEnd(BytesPerRow * 3 - 1)
+    val hex = bytes.joinToString(" ") { "%02X".format(it) }.padEnd(BYTES_PER_ROW * 3 - 1)
     val printable =
         bytes.joinToString("") { b ->
             (b.toInt() and 0xFF).let { if (it in 0x20..0x7E) it.toChar().toString() else "." }
@@ -83,4 +83,4 @@ private fun formatRow(offset: Long, bytes: ByteArray): String {
 }
 
 // Eight, not the usual sixteen, so a row fits a phone's width in portrait.
-private const val BytesPerRow = 8
+private const val BYTES_PER_ROW = 8

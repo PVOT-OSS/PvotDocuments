@@ -284,32 +284,32 @@ private constructor(
                 openPages.put(index, it)
             }
 
-    /**
-     * Maps Pdfium page-space rectangles (points, y up, possibly rotated or offset by the crop box)
-     * to [PageRect] fractions. Pdfium's own page-to-device mapping is integer-valued, so it's
-     * sampled once at three points on a huge virtual device and the affine transform reused for
-     * every rectangle, rather than calling into native code per character.
-     */
-    private fun pageMapper(page: PdfPage): (RectF) -> PageRect {
-        val size = MapperDeviceSize
-        val origin = page.mapPageCoordsToDevice(0, 0, size, size, 0, 0.0, 0.0)
-        val alongX = page.mapPageCoordsToDevice(0, 0, size, size, 0, MapperStep, 0.0)
-        val alongY = page.mapPageCoordsToDevice(0, 0, size, size, 0, 0.0, MapperStep)
-        val xx = (alongX.x - origin.x) / MapperStep
-        val xy = (alongX.y - origin.y) / MapperStep
-        val yx = (alongY.x - origin.x) / MapperStep
-        val yy = (alongY.y - origin.y) / MapperStep
-        fun mapX(x: Float, y: Float) = ((origin.x + x * xx + y * yx) / size).toFloat()
-        fun mapY(x: Float, y: Float) = ((origin.y + x * xy + y * yy) / size).toFloat()
-        return { r ->
-            val xs = floatArrayOf(mapX(r.left, r.top), mapX(r.right, r.bottom))
-            val ys = floatArrayOf(mapY(r.left, r.top), mapY(r.right, r.bottom))
-            PageRect(xs.min(), ys.min(), xs.max(), ys.max())
-        }
-    }
-
     companion object {
         private const val MaxUrlLength = 2048
+
+        /**
+         * Maps Pdfium page-space rectangles (points, y up, possibly rotated or offset by the crop
+         * box) to [PageRect] fractions. Pdfium's own page-to-device mapping is integer-valued, so
+         * it's sampled once at three points on a huge virtual device and the affine transform
+         * reused for every rectangle, rather than calling into native code per character.
+         */
+        private fun pageMapper(page: PdfPage): (RectF) -> PageRect {
+            val size = MapperDeviceSize
+            val origin = page.mapPageCoordsToDevice(0, 0, size, size, 0, 0.0, 0.0)
+            val alongX = page.mapPageCoordsToDevice(0, 0, size, size, 0, MapperStep, 0.0)
+            val alongY = page.mapPageCoordsToDevice(0, 0, size, size, 0, 0.0, MapperStep)
+            val xx = (alongX.x - origin.x) / MapperStep
+            val xy = (alongX.y - origin.y) / MapperStep
+            val yx = (alongY.x - origin.x) / MapperStep
+            val yy = (alongY.y - origin.y) / MapperStep
+            fun mapX(x: Float, y: Float) = ((origin.x + x * xx + y * yx) / size).toFloat()
+            fun mapY(x: Float, y: Float) = ((origin.y + x * xy + y * yy) / size).toFloat()
+            return { r ->
+                val xs = floatArrayOf(mapX(r.left, r.top), mapX(r.right, r.bottom))
+                val ys = floatArrayOf(mapY(r.left, r.top), mapY(r.right, r.bottom))
+                PageRect(xs.min(), ys.min(), xs.max(), ys.max())
+            }
+        }
 
         /**
          * [raw] as a link we'll offer to open, or null: trimmed of the terminating NUL Pdfium
@@ -328,8 +328,13 @@ private constructor(
         private const val MapperDeviceSize = 1_000_000
         private const val MapperStep = 1000.0
 
+        private const val PageCacheHeapShare = 6
+        private const val MaxPageCacheBytes = 96L * 1024 * 1024
+
         private fun pageCacheBytes(): Int =
-            (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(96L * 1024 * 1024).toInt()
+            (Runtime.getRuntime().maxMemory() / PageCacheHeapShare)
+                .coerceAtMost(MaxPageCacheBytes)
+                .toInt()
 
         /**
          * Opens [uri] through its file descriptor rather than reading it into memory, so a large
@@ -340,6 +345,7 @@ private constructor(
                 val fd =
                     context.contentResolver.openFileDescriptor(uri, "r")
                         ?: throw IOException("Could not open $uri")
+                var opened = false
                 try {
                     val doc =
                         try {
@@ -356,10 +362,9 @@ private constructor(
                             (size.width.toFloat() / size.height).takeIf { it.isFinite() && it > 0f }
                                 ?: DefaultAspect
                         }
-                    PdfiumDocument(fd, doc, aspects)
-                } catch (e: Exception) {
-                    fd.close()
-                    throw e
+                    PdfiumDocument(fd, doc, aspects).also { opened = true }
+                } finally {
+                    if (!opened) fd.close()
                 }
             }
 

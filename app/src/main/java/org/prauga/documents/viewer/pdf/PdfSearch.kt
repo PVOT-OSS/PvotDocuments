@@ -48,7 +48,6 @@ import org.prauga.documents.R
 @Composable
 fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
     val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     BackHandler(onBack = state::close)
 
@@ -77,51 +76,8 @@ fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
                     .padding(BarPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PvotTextField(
-                value = state.query,
-                onValueChange = { state.query = it },
-                modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                placeholder = stringResource(R.string.viewer_pdf_search_placeholder),
-                leadingIcon = {
-                    Icon(painterResource(R.drawable.ic_search), contentDescription = null)
-                },
-                singleLine = true,
-                shape = PvotShapes.Pill,
-                // The capsule is the field's surface; a second fill and focus ring inside the glass
-                // would just box the text in.
-                colors =
-                    PvotTextFieldDefaults.colors(
-                        MaterialTheme.colorScheme,
-                        containerColor = Color.Transparent,
-                        focusedBorderColor = Color.Transparent,
-                    ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions =
-                    KeyboardActions(
-                        onSearch = {
-                            keyboard?.hide()
-                            state.step(1)
-                        }
-                    ),
-            )
-            if (state.query.isNotBlank()) {
-                Text(
-                    text =
-                        if (hasMatches) {
-                            stringResource(
-                                R.string.viewer_pdf_search_count,
-                                state.currentMatch + 1,
-                                state.matchCount,
-                            )
-                        } else {
-                            stringResource(R.string.viewer_pdf_search_none)
-                        },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = PvotSpacing.XS),
-                )
-            }
+            SearchQueryField(state, focusRequester, Modifier.weight(1f))
+            if (state.query.isNotBlank()) SearchMatchCount(state)
             PvotIconButton(
                 icon = painterResource(R.drawable.ic_chevron_up),
                 contentDescription = stringResource(R.string.viewer_pdf_search_previous),
@@ -152,3 +108,57 @@ fun PdfSearchBar(state: PdfSearchState, modifier: Modifier = Modifier) {
 }
 
 private val BarPadding = PvotSpacing.XS
+
+@Composable
+private fun SearchQueryField(
+    state: PdfSearchState,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    PvotTextField(
+        value = state.query,
+        onValueChange = { state.query = it },
+        modifier = modifier.focusRequester(focusRequester),
+        placeholder = stringResource(R.string.viewer_pdf_search_placeholder),
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+        singleLine = true,
+        shape = PvotShapes.Pill,
+        // The capsule is the field's surface; a second fill and focus ring inside the glass
+        // would just box the text in.
+        colors =
+            PvotTextFieldDefaults.colors(
+                MaterialTheme.colorScheme,
+                containerColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+            ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions =
+            KeyboardActions(
+                onSearch = {
+                    keyboard?.hide()
+                    state.step(1)
+                }
+            ),
+    )
+}
+
+@Composable
+private fun SearchMatchCount(state: PdfSearchState, modifier: Modifier = Modifier) {
+    Text(
+        text =
+            if (state.matchCount > 0) {
+                stringResource(
+                    R.string.viewer_pdf_search_count,
+                    state.currentMatch + 1,
+                    state.matchCount,
+                )
+            } else {
+                stringResource(R.string.viewer_pdf_search_none)
+            },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier.padding(horizontal = PvotSpacing.XS),
+    )
+}

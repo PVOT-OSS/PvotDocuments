@@ -28,8 +28,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,30 +38,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import com.prauga.pvot.designsystem.theme.PvotShapes
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import kotlinx.coroutines.Dispatchers
@@ -74,29 +59,11 @@ import org.prauga.documents.formats.richtext.DocImage
 import org.prauga.documents.formats.richtext.DocPageBreak
 import org.prauga.documents.formats.richtext.DocParagraph
 import org.prauga.documents.formats.richtext.DocTable
+import org.prauga.documents.formats.richtext.ListMarker
 import org.prauga.documents.formats.richtext.ParagraphAlign
 import org.prauga.documents.formats.richtext.RichDocument
-import org.prauga.documents.formats.richtext.TextPosition
-import org.prauga.documents.formats.richtext.TextRun
 import org.prauga.documents.viewer.DocumentColors
 import org.prauga.documents.viewer.pdf.OpenLinkDialog
-import org.prauga.documents.viewer.pdf.isOpenableLink
-
-/**
- * What a paragraph's text is measured against: the document's own body size in points, and the
- * on-screen size it maps to, so a 16pt heading in an 11pt document is drawn 16/11 as big.
- */
-private class TextScale(val bodyPt: Float, val bodySize: TextUnit)
-
-private val LocalTextScale = compositionLocalOf { TextScale(DefaultBodyPt, TextUnit.Unspecified) }
-
-/** The fill of the table cell a paragraph sits in, so its text color is checked against that. */
-private val LocalCellFill = compositionLocalOf<Color?> { null }
-
-/** Opens a link from the document, after asking. */
-private val LocalOpenLink = compositionLocalOf<(String) -> Unit> { {} }
-
-private const val DefaultBodyPt = 11f
 
 /** Reflowed to the screen's width rather than laid out as pages. */
 @Composable
@@ -104,23 +71,20 @@ fun RichDocumentView(document: RichDocument, topPadding: Dp, modifier: Modifier 
     val bodyPt = remember(document) { bodySizePt(document.blocks, document.defaultSizePt) }
     var pendingLink by remember(document) { mutableStateOf<String?>(null) }
     pendingLink?.let { OpenLinkDialog(it, onDismiss = { pendingLink = null }) }
-    CompositionLocalProvider(
-        LocalTextScale provides TextScale(bodyPt, MaterialTheme.typography.bodyLarge.fontSize),
-        LocalOpenLink provides { link -> pendingLink = link },
-    ) {
-        SelectionContainer {
-            LazyColumn(
-                modifier = modifier,
-                contentPadding =
-                    PaddingValues(
-                        top = topPadding + PvotSpacing.L,
-                        start = PvotSpacing.L,
-                        end = PvotSpacing.L,
-                        bottom = PvotSpacing.L,
-                    ),
-            ) {
-                items(document.blocks) { block -> Block(block, document) }
-            }
+    val scale = TextScale(bodyPt, MaterialTheme.typography.bodyLarge.fontSize)
+    val openLink: (String) -> Unit = { link -> pendingLink = link }
+    SelectionContainer {
+        LazyColumn(
+            modifier = modifier,
+            contentPadding =
+                PaddingValues(
+                    top = topPadding + PvotSpacing.L,
+                    start = PvotSpacing.L,
+                    end = PvotSpacing.L,
+                    bottom = PvotSpacing.L,
+                ),
+        ) {
+            items(document.blocks) { block -> Block(block, document, scale, openLink) }
         }
     }
 }
@@ -141,11 +105,21 @@ private fun bodySizePt(blocks: List<DocBlock>, defaultPt: Float): Float {
     return counts.maxByOrNull { it.value }?.key ?: defaultPt
 }
 
+/**
+ * [openLink] opens a link from the document, after asking; [cellFill] is the fill of the table cell
+ * the block sits in, so its text color is checked against that.
+ */
 @Composable
-private fun Block(block: DocBlock, document: RichDocument) {
+private fun Block(
+    block: DocBlock,
+    document: RichDocument,
+    scale: TextScale,
+    openLink: (String) -> Unit,
+    cellFill: Color? = null,
+) {
     when (block) {
-        is DocParagraph -> Paragraph(block)
-        is DocTable -> Table(block, document)
+        is DocParagraph -> Paragraph(block, scale, openLink, cellFill)
+        is DocTable -> Table(block, document, scale, openLink)
         is DocImage -> Picture(block, document)
         DocPageBreak ->
             Box(
@@ -158,45 +132,18 @@ private fun Block(block: DocBlock, document: RichDocument) {
 }
 
 @Composable
-private fun Paragraph(paragraph: DocParagraph) {
+private fun Paragraph(
+    paragraph: DocParagraph,
+    scale: TextScale,
+    openLink: (String) -> Unit,
+    cellFill: Color?,
+) {
     if (paragraph.isEmpty && paragraph.list == null) {
         Box(Modifier.height(PvotSpacing.S))
         return
     }
-    val scale = LocalTextScale.current
-    val openLink = LocalOpenLink.current
-    val background = LocalCellFill.current ?: MaterialTheme.colorScheme.background
-    val defaultColor = MaterialTheme.colorScheme.onBackground
-    val linkColor = MaterialTheme.colorScheme.primary
-    val ink = DocumentColors.ink
-    val paper = DocumentColors.paper
-    val baseStyle =
-        paragraph.heading?.let { headingStyle(it) } ?: MaterialTheme.typography.bodyLarge
-    val text =
-        remember(paragraph, scale, background, defaultColor, linkColor, ink, paper) {
-            buildParagraphText(
-                paragraph.runs,
-                scale,
-                background,
-                defaultColor,
-                linkColor,
-                ink,
-                paper,
-                openLink,
-            )
-        }
-    val style =
-        baseStyle.copy(
-            color = defaultColor,
-            fontWeight = if (paragraph.heading != null) FontWeight.Bold else baseStyle.fontWeight,
-            textAlign =
-                when (paragraph.align) {
-                    ParagraphAlign.Start -> TextAlign.Start
-                    ParagraphAlign.Center -> TextAlign.Center
-                    ParagraphAlign.End -> TextAlign.End
-                    ParagraphAlign.Justify -> TextAlign.Justify
-                },
-        )
+    val text = rememberParagraphText(paragraph, scale, openLink, cellFill)
+    val style = paragraphStyle(paragraph)
     val verticalSpace = if (paragraph.heading != null) PvotSpacing.S else PvotSpacing.XS
     val list = paragraph.list
     if (list == null) {
@@ -212,138 +159,92 @@ private fun Paragraph(paragraph: DocParagraph) {
                     ),
         )
     } else {
-        // The marker hangs in its own column, so wrapped lines align with the item's text.
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(
-                    start = PvotSpacing.L * list.level,
-                    top = PvotSpacing.XS / 2,
-                    bottom = PvotSpacing.XS / 2,
-                )
-        ) {
-            Text(
-                text = list.label,
-                style = style.copy(textAlign = TextAlign.End),
-                modifier = Modifier.width(ListMarkerWidth),
-            )
-            Text(
-                text = text,
-                style = style,
-                modifier = Modifier.weight(1f).padding(start = PvotSpacing.S),
-            )
-        }
+        ListParagraph(list, text, style)
     }
+}
+
+/** The marker hangs in its own column, so wrapped lines align with the item's text. */
+@Composable
+private fun ListParagraph(list: ListMarker, text: AnnotatedString, style: TextStyle) {
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(
+                start = PvotSpacing.L * list.level,
+                top = PvotSpacing.XS / 2,
+                bottom = PvotSpacing.XS / 2,
+            )
+    ) {
+        Text(
+            text = list.label,
+            style = style.copy(textAlign = TextAlign.End),
+            modifier = Modifier.width(ListMarkerWidth),
+        )
+        Text(
+            text = text,
+            style = style,
+            modifier = Modifier.weight(1f).padding(start = PvotSpacing.S),
+        )
+    }
+}
+
+@Composable
+private fun rememberParagraphText(
+    paragraph: DocParagraph,
+    scale: TextScale,
+    openLink: (String) -> Unit,
+    cellFill: Color?,
+): AnnotatedString {
+    val background = cellFill ?: MaterialTheme.colorScheme.background
+    val defaultColor = MaterialTheme.colorScheme.onBackground
+    val linkColor = MaterialTheme.colorScheme.primary
+    val ink = DocumentColors.ink
+    val paper = DocumentColors.paper
+    return remember(paragraph, scale, background, defaultColor, linkColor, ink, paper) {
+        val colors = RunColors(background, defaultColor, linkColor, ink, paper)
+        buildParagraphText(paragraph.runs, scale, colors, openLink)
+    }
+}
+
+@Composable
+private fun paragraphStyle(paragraph: DocParagraph): TextStyle {
+    val baseStyle =
+        paragraph.heading?.let { headingStyle(it) } ?: MaterialTheme.typography.bodyLarge
+    return baseStyle.copy(
+        color = MaterialTheme.colorScheme.onBackground,
+        fontWeight = if (paragraph.heading != null) FontWeight.Bold else baseStyle.fontWeight,
+        textAlign =
+            when (paragraph.align) {
+                ParagraphAlign.Start -> TextAlign.Start
+                ParagraphAlign.Center -> TextAlign.Center
+                ParagraphAlign.End -> TextAlign.End
+                ParagraphAlign.Justify -> TextAlign.Justify
+            },
+    )
 }
 
 private val ListMarkerWidth: Dp
     @Composable get() = dimensionResource(R.dimen.document_list_marker_width)
 
+/** Headings 1 to 4 have their own styles; deeper ones share the smallest. */
 @Composable
-private fun headingStyle(level: Int): TextStyle =
-    when (level) {
-        1 -> MaterialTheme.typography.headlineMedium
-        2 -> MaterialTheme.typography.headlineSmall
-        3 -> MaterialTheme.typography.titleLarge
-        4 -> MaterialTheme.typography.titleMedium
-        else -> MaterialTheme.typography.titleSmall
-    }
+private fun headingStyle(level: Int): TextStyle {
+    val typography = MaterialTheme.typography
+    return listOf(
+            typography.headlineMedium,
+            typography.headlineSmall,
+            typography.titleLarge,
+            typography.titleMedium,
+        )
+        .getOrElse(level - 1) { typography.titleSmall }
+}
 
-private fun buildParagraphText(
-    runs: List<TextRun>,
+@Composable
+private fun Table(
+    table: DocTable,
+    document: RichDocument,
     scale: TextScale,
-    background: Color,
-    defaultColor: Color,
-    linkColor: Color,
-    ink: Color,
-    paper: Color,
     openLink: (String) -> Unit,
-): AnnotatedString = buildAnnotatedString {
-    for (run in runs) {
-        val s = run.style
-        val highlight = s.highlight?.let { Color(it) }
-        val span =
-            SpanStyle(
-                fontWeight = if (s.bold) FontWeight.Bold else null,
-                fontStyle = if (s.italic) FontStyle.Italic else null,
-                textDecoration =
-                    when {
-                        s.underline && s.strike ->
-                            TextDecoration.combine(
-                                listOf(TextDecoration.Underline, TextDecoration.LineThrough)
-                            )
-                        s.underline -> TextDecoration.Underline
-                        s.strike -> TextDecoration.LineThrough
-                        else -> null
-                    },
-                color =
-                    when {
-                        s.link != null && s.color == null -> linkColor
-                        else ->
-                            readableColor(
-                                s.color?.let { Color(it) },
-                                highlight ?: background,
-                                defaultColor,
-                                ink,
-                                paper,
-                            )
-                    },
-                background = highlight ?: Color.Unspecified,
-                fontSize =
-                    s.sizePt
-                        ?.takeIf { scale.bodySize != TextUnit.Unspecified }
-                        ?.let {
-                            scale.bodySize * (it / scale.bodyPt).coerceIn(MinScale, MaxScale)
-                        } ?: TextUnit.Unspecified,
-                baselineShift =
-                    when (s.position) {
-                        TextPosition.Superscript -> BaselineShift.Superscript
-                        TextPosition.Subscript -> BaselineShift.Subscript
-                        TextPosition.Normal -> null
-                    },
-                fontFamily = if (s.monospace) FontFamily.Monospace else null,
-            )
-        val link = s.link?.takeIf(::isOpenableLink)
-        if (link != null) {
-            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(span)) { openLink(link) }) {
-                append(run.text)
-            }
-        } else if (s.position != TextPosition.Normal) {
-            withStyle(span.copy(fontSize = SmallPositionSize)) { append(run.text) }
-        } else {
-            withStyle(span) { append(run.text) }
-        }
-    }
-}
-
-private const val MinScale = 0.6f
-private const val MaxScale = 3f
-private val SmallPositionSize = 0.75.em
-
-/**
- * Documents written on white paper often spell out black text, which would vanish on a dark theme.
- */
-private fun readableColor(
-    own: Color?,
-    behind: Color,
-    default: Color,
-    ink: Color,
-    paper: Color,
-): Color {
-    if (own != null && contrast(own, behind) >= MinContrast) return own
-    if (behind == Color.Unspecified || contrast(default, behind) >= MinContrast) return default
-    return if (behind.luminance() > 0.5f) ink else paper
-}
-
-private fun contrast(a: Color, b: Color): Float {
-    val la = a.luminance() + 0.05f
-    val lb = b.luminance() + 0.05f
-    return if (la > lb) la / lb else lb / la
-}
-
-private const val MinContrast = 2.5f
-
-@Composable
-private fun Table(table: DocTable, document: RichDocument) {
+) {
     val columns = table.columnCount.coerceAtLeast(1)
     val grid = MaterialTheme.colorScheme.outlineVariant
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = PvotSpacing.S)) {
@@ -368,11 +269,10 @@ private fun Table(table: DocTable, document: RichDocument) {
                                 .border(dimensionResource(R.dimen.document_grid_line), grid)
                                 .padding(PvotSpacing.S)
                         ) {
-                            CompositionLocalProvider(
-                                LocalCellFill provides cell.fill?.let { Color(it) }
-                            ) {
-                                Column(verticalArrangement = Arrangement.Top) {
-                                    for (block in cell.blocks) Block(block, document)
+                            val fill = cell.fill?.let { Color(it) }
+                            Column(verticalArrangement = Arrangement.Top) {
+                                for (block in cell.blocks) {
+                                    Block(block, document, scale, openLink, fill)
                                 }
                             }
                         }
@@ -404,12 +304,12 @@ private fun Picture(image: DocImage, document: RichDocument) {
                         document.image(image.path, maxWidthPx)?.asImageBitmap()
                     }
             }
-        val intendedWidth = image.widthPt?.let { (it * PtToDp).dp }
+        val intendedWidth = image.widthPt?.let { (it * PT_TO_DP).dp }
         val width = intendedWidth?.coerceAtMost(maxWidth) ?: maxWidth
         val aspect =
             image.widthPt?.let { w -> image.heightPt?.takeIf { it > 0f }?.let { w / it } }
                 ?: bitmap?.let { it.width.toFloat() / it.height }
-                ?: DefaultImageAspect
+                ?: DEFAULT_IMAGE_ASPECT
         val description = image.description
         val current = bitmap
         val box =
@@ -434,6 +334,6 @@ private fun Picture(image: DocImage, document: RichDocument) {
 }
 
 /** Points to dp: a point is 1/72 inch, a dp 1/160. */
-private const val PtToDp = 160f / 72f
+private const val PT_TO_DP = 160f / 72f
 
-private const val DefaultImageAspect = 4f / 3f
+private const val DEFAULT_IMAGE_ASPECT = 4f / 3f

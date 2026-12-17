@@ -107,6 +107,8 @@ constructor(
         }
     }
 
+    // Parsers throw many unrelated exception types; any of them means the file can't be read.
+    @Suppress("TooGenericExceptionCaught")
     private fun load() {
         loading?.cancel()
         loading = viewModelScope.launch {

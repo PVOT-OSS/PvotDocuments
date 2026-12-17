@@ -82,7 +82,11 @@ fun PdfPageIndicator(
 }
 
 @Composable
-fun GoToPageDialog(state: PdfNavigationState, onDismiss: () -> Unit) {
+fun GoToPageDialog(
+    state: PdfNavigationState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var text by remember { mutableStateOf("") }
     val target = text.toIntOrNull()?.takeIf { it in 1..state.pageCount }
     val focusRequester = remember { FocusRequester() }
@@ -98,10 +102,11 @@ fun GoToPageDialog(state: PdfNavigationState, onDismiss: () -> Unit) {
         visible = true,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.viewer_pdf_go_to_title),
+        modifier = modifier,
         content = {
             PvotTextField(
                 value = text,
-                onValueChange = { new -> text = new.filter(Char::isDigit).take(MaxPageDigits) },
+                onValueChange = { new -> text = new.filter(Char::isDigit).take(MAX_PAGE_DIGITS) },
                 placeholder = stringResource(R.string.viewer_pdf_go_to_hint, state.pageCount),
                 singleLine = true,
                 keyboardOptions =
@@ -121,14 +126,19 @@ fun GoToPageDialog(state: PdfNavigationState, onDismiss: () -> Unit) {
     }
 }
 
-private const val MaxPageDigits = 6
+private const val MAX_PAGE_DIGITS = 6
 
 @Composable
-fun PdfContentsSheet(state: PdfNavigationState, onDismiss: () -> Unit) {
+fun PdfContentsSheet(
+    state: PdfNavigationState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     PvotBottomSheet(
         visible = true,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.viewer_pdf_contents),
+        modifier = modifier,
     ) {
         state.outline.forEach { entry ->
             PvotSheetItem(
@@ -140,7 +150,7 @@ fun PdfContentsSheet(state: PdfNavigationState, onDismiss: () -> Unit) {
                 },
                 modifier =
                     Modifier.padding(
-                        start = PvotSpacing.L * entry.depth.coerceAtMost(MaxIndentLevels)
+                        start = PvotSpacing.L * entry.depth.coerceAtMost(MAX_INDENT_LEVELS)
                     ),
             )
         }
@@ -148,7 +158,7 @@ fun PdfContentsSheet(state: PdfNavigationState, onDismiss: () -> Unit) {
 }
 
 /** Deeper levels stop indenting, so a deeply nested outline doesn't squeeze titles to nothing. */
-private const val MaxIndentLevels = 3
+private const val MAX_INDENT_LEVELS = 3
 
 @Composable
 fun PdfViewOptionsSheet(
@@ -158,8 +168,9 @@ fun PdfViewOptionsSheet(
     onGoToPage: () -> Unit,
     onOpenElsewhere: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    PvotBottomSheet(visible = true, onDismissRequest = onDismiss) {
+    PvotBottomSheet(visible = true, onDismissRequest = onDismiss, modifier = modifier) {
         PvotSheetItem(
             title = stringResource(R.string.viewer_pdf_pages),
             subtitle = stringResource(R.string.viewer_pdf_pages_summary),

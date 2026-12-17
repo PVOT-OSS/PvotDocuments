@@ -177,21 +177,21 @@ constructor(
         const val TextSniffBytes = 64 * 1024
         const val MaxTextBytes = 8L * 1024 * 1024
 
+        const val MaxCutCharBytes = 3
+
         // No NUL byte and valid UTF-8, allowing a character cut off at the end of the sample.
-        fun looksLikeText(sample: ByteArray): Boolean {
-            if (sample.any { it == 0.toByte() }) return false
-            for (cut in 0..3) {
-                if (cut > sample.size) break
-                val decoder =
-                    Charsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                val decoded = runCatching {
-                    decoder.decode(ByteBuffer.wrap(sample, 0, sample.size - cut))
+        fun looksLikeText(sample: ByteArray): Boolean =
+            sample.none { it == 0.toByte() } &&
+                (0..minOf(MaxCutCharBytes, sample.size)).any { cut ->
+                    decodesAsUtf8(sample, sample.size - cut)
                 }
-                if (decoded.isSuccess) return true
-            }
-            return false
+
+        private fun decodesAsUtf8(sample: ByteArray, length: Int): Boolean {
+            val decoder =
+                Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+            return runCatching { decoder.decode(ByteBuffer.wrap(sample, 0, length)) }.isSuccess
         }
     }
 }
