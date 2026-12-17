@@ -52,6 +52,7 @@ path = [
     "app/src/main/res/values/colors.xml",
     "app/src/main/res/values/dimens.xml",
     "app/src/test/resources/**",
+    "app/dependencies/**",
     "fastlane/metadata/android/*/*.txt",
     "fastlane/metadata/android/*/changelogs/**",
     "fastlane/metadata/android/*/images/**",
