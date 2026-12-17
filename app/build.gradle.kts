@@ -1,8 +1,7 @@
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.hilt)
-    alias(libs.plugins.ksp)
+    alias(libs.plugins.pvot.android.application)
+    alias(libs.plugins.pvot.android.compose)
+    alias(libs.plugins.pvot.hilt)
 }
 
 val computedVersionCode = rootProject.extra["computedVersionCode"] as Int
@@ -10,14 +9,9 @@ val computedVersionName = rootProject.extra["computedVersionName"] as String
 
 android {
     namespace = "org.prauga.documents"
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
 
     defaultConfig {
         applicationId = "org.prauga.documents"
-        minSdk = 27
-        targetSdk = 36
         versionCode = computedVersionCode
         versionName = computedVersionName
 
@@ -33,10 +27,6 @@ android {
             )
         }
     }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
     testOptions {
         unitTests {
             all {
@@ -46,7 +36,6 @@ android {
         }
     }
     buildFeatures {
-        compose = true
         buildConfig = true
     }
 }
@@ -57,12 +46,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.lifecycle.viewmodel.savedstate)
     implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.documentfile)
-    implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.pdfium.android)
     implementation(libs.timber)
@@ -71,6 +57,5 @@ dependencies {
     implementation(libs.pvot.core.ui)
 
     implementation(libs.androidx.compose.material3)
-    testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }

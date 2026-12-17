@@ -14,6 +14,12 @@ composeBom = "2026.02.01"
 documentfile = "1.1.0"
 pdfiumAndroid = "2.0.3"
 pvot = "1.2.0"
+ktfmt = "0.64"
+spotless = "8.11.0"
+detekt = "2.0.0-alpha.6"
+composeRules = "0.6.8"
+dependencyGuard = "0.5.0"
+konsist = "0.18.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -25,6 +31,8 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 pdfium-android = { group = "io.legere", name = "pdfiumandroid", version.ref = "pdfiumAndroid" }
@@ -35,9 +43,28 @@ timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "tim
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 pvot-design-system = { group = "com.prauga.pvot", name = "design-system", version.ref = "pvot" }
 pvot-core-ui = { group = "com.prauga.pvot", name = "core-ui", version.ref = "pvot" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
+android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
+compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
+kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+spotless-gradlePlugin = { group = "com.diffplug.spotless", name = "spotless-plugin-gradle", version.ref = "spotless" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
+dependency-guard = { id = "com.dropbox.dependency-guard", version.ref = "dependencyGuard" }
+pvot-android-application = { id = "pvot.android.application" }
+pvot-android-library = { id = "pvot.android.library" }
+pvot-android-compose = { id = "pvot.android.compose" }
+pvot-hilt = { id = "pvot.hilt" }
+pvot-jvm-library = { id = "pvot.jvm.library" }
+pvot-quality-spotless = { id = "pvot.quality.spotless" }
+pvot-quality-detekt = { id = "pvot.quality.detekt" }
