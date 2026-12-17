@@ -48,6 +48,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = [
     "REUSE.toml",
     ".editorconfig",
+    ".git-blame-ignore-revs",
     "PrivacyPolicy.md",
     "app/src/main/res/values/colors.xml",
     "app/src/main/res/values/dimens.xml",
