@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.prauga.documents.R
+import org.prauga.documents.formats.richtext.ParagraphAlign
 import org.prauga.documents.formats.slides.Presentation
 import org.prauga.documents.formats.slides.Slide
 import org.prauga.documents.formats.slides.SlideFill
@@ -314,11 +316,29 @@ private fun SlideParagraphView(
         } else if (hang > 0f && paragraph.indentPt < 0f) {
             Box(Modifier.width(pt(hang)))
         }
-        Text(text = text, style = baseStyle, softWrap = wrap, modifier = Modifier.weight(1f))
+        // A text box that doesn't wrap grows to fit its line in PowerPoint, so a line wider here
+        // (another font, say) runs past the box instead of being cut at its edge.
+        val fit =
+            if (wrap) Modifier
+            else Modifier.wrapContentWidth(paragraph.align.horizontal(), unbounded = true)
+        Text(
+            text = text,
+            style = baseStyle,
+            softWrap = wrap,
+            modifier = Modifier.weight(1f).then(fit),
+        )
     }
 }
 
 private const val BULLET_GAP_PT = 6f
+
+private fun ParagraphAlign.horizontal(): Alignment.Horizontal =
+    when (this) {
+        ParagraphAlign.Start,
+        ParagraphAlign.Justify -> Alignment.Start
+        ParagraphAlign.Center -> Alignment.CenterHorizontally
+        ParagraphAlign.End -> Alignment.End
+    }
 
 @Composable
 private fun TableView(table: SlideShape.Table, scale: Float, openLink: (String) -> Unit) {
