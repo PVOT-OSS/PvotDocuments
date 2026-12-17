@@ -155,8 +155,8 @@ private fun OpenWithGroup(
             PvotSwitchRow(
                 title = stringResource(R.string.settings_autosave_title),
                 summary = stringResource(R.string.settings_autosave_summary),
-                // Null until first chosen; shown as on until the switch pins it.
-                checked = settings.autosaveOpenedDocuments ?: true,
+                // Unset still means asking, so the switch only reads on once copies are chosen.
+                checked = settings.autosaveOpenedDocuments == true,
                 onCheckedChange = { onEvent(SettingsEvent.AutosaveOpenedDocuments(it)) },
             )
         }
