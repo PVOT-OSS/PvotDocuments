@@ -42,16 +42,19 @@ private val Tabs =
             iconRes = R.drawable.ic_recent,
             labelRes = R.string.tab_recent,
             contentDescriptionRes = R.string.cd_recent,
+            expandedIconRes = R.drawable.ic_recent_fill,
         ),
         PvotTabItem(
             iconRes = R.drawable.ic_folder,
             labelRes = R.string.tab_manage,
             contentDescriptionRes = R.string.cd_manage,
+            expandedIconRes = R.drawable.ic_folder_fill,
         ),
         PvotTabItem(
             iconRes = R.drawable.ic_settings,
             labelRes = R.string.tab_settings,
             contentDescriptionRes = R.string.cd_settings,
+            expandedIconRes = R.drawable.ic_settings_fill,
         ),
     )
 

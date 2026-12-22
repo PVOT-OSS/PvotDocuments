@@ -136,10 +136,13 @@ commit a keystore, a password file or `keystore.properties`.
 ## Licensing
 
 GPL-3.0-or-later (`LICENSE`, `LICENSES/`), REUSE compliant: Kotlin files carry SPDX headers, other
-files are annotated in `REUSE.toml`. Tabler icons (MIT) are credited in `THIRD_PARTY_NOTICES.md`, with
-the SPDX comment kept in each vector drawable.
+files are annotated in `REUSE.toml`. Phosphor icons (MIT) are credited in `THIRD_PARTY_NOTICES.md`,
+with the SPDX comment kept in each vector drawable. Pick new ones with the design-assets skill
+(`scripts/phosphor.py`): Regular for everyday UI, the Fill twin for a selected tab.
 
 ## Open items
 
 - PvotLib gaps this app will hit: chips (file-type filters), checkboxes (multi-select), circular
   progress (page loading). Propose them for PvotLib before phase 1 needs them.
+- `recent/KindFilterChip.kt` is an app-local Material `FilterChip` styled to the Pvot look (capsule,
+  opaque accent container, no outline). Replace it when PvotLib has a chip.
