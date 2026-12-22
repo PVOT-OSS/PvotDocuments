@@ -49,9 +49,7 @@ internal fun DocumentGridCard(
         modifier = modifier,
         colors =
             if (selected) {
-                PvotCardDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                )
+                PvotCardDefaults.colors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             } else {
                 PvotCardDefaults.colors()
             },
